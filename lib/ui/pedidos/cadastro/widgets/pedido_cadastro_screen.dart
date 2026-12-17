@@ -1,4 +1,6 @@
 import 'package:eventoweb_secretaria_front/data/models/pedidos/enum_tipo_pedido.dart';
+import 'package:eventoweb_secretaria_front/data/models/pedidos/dto_resultado_pedido.dart';
+import 'package:eventoweb_secretaria_front/ui/core/ui/dados_pagamento_widget.dart';
 import 'package:eventoweb_secretaria_front/ui/inscricoes/listagem/widgets/inscricao_form_dialog.dart';
 import 'package:eventoweb_secretaria_front/ui/pedidos/cadastro/view_model/pedido_cadastro_viewmodel.dart';
 import 'package:eventoweb_secretaria_front/utils/result.dart';
@@ -271,6 +273,10 @@ class _PedidoCadastroScreenState extends State<PedidoCadastroScreen> {
                 widget.viewModel.formaSelecionada = widget.viewModel.formasPagamento.isNotEmpty
                     ? widget.viewModel.formasPagamento.first
                     : null;
+                final forma = widget.viewModel.formaSelecionada;
+                if (forma != null) {
+                  widget.viewModel.selecionarFormaPagamento.execute(forma);
+                }
               } else {
                 widget.viewModel.numeroParcelasController.clear();
               }
@@ -342,7 +348,7 @@ class _PedidoCadastroScreenState extends State<PedidoCadastroScreen> {
           }).toList(),
         ),
         // Campo de Parcelas (se aplicável)
-        if ((widget.viewModel.formaSelecionada?.nrParcelasMinima ?? 0) > 1) ...[
+        if (widget.viewModel.permiteParcelamento) ...[
           const SizedBox(height: 12),
           TextField(
             controller: widget.viewModel.numeroParcelasController,
@@ -383,6 +389,32 @@ class _PedidoCadastroScreenState extends State<PedidoCadastroScreen> {
     );
   }
 
+  Future<void> _mostrarDadosPagamento(BuildContext context, DTOResultadoPedido resultado) {
+    final debito = resultado.debito!;
+
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Pagamento do Pedido ${resultado.idPedido}'),
+        content: DadosPagamentoWidget(
+          tipoTransacao: debito.tipoTransacao,
+          status: debito.status,
+          valor: resultado.valor,
+          imagemQRCodePixBase64: debito.imagemQRCodePixBase64,
+          pixCopiaECola: debito.pixCopiaECola,
+          linkPagamento: debito.linkPagamento,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Fechar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBotaoIncluirPedido(BuildContext context) {
     return ElevatedButton(
       onPressed: widget.viewModel.inscricoesNoPedido.isEmpty
@@ -396,6 +428,16 @@ class _PedidoCadastroScreenState extends State<PedidoCadastroScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Pedido incluído com sucesso!')),
                   );
+
+                  final resultado = widget.viewModel.resultadoPedido;
+                  if (resultado?.debito != null) {
+                    await _mostrarDadosPagamento(context, resultado!);
+                    if (context.mounted) {
+                      context.pop();
+                    }
+                    return;
+                  }
+
                   Future.delayed(const Duration(seconds: 1), () {
                     if (context.mounted) {
                       context.pop();

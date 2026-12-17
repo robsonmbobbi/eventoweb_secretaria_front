@@ -11,6 +11,7 @@ class DTOEvento {
     required this.idadeMinimaAdulto,
     this.logotipo,
     this.regulamento,
+    this.contatoSecretaria,
   });
 
   factory DTOEvento.fromJson(Map<String, dynamic> json) => DTOEvento(
@@ -23,6 +24,7 @@ class DTOEvento {
       logotipo: json['logotipo'],
       idadeMinimaAdulto: json['idadeMinimaAdulto'],
       regulamento: json['regulamento'],
+      contatoSecretaria: json['contatoSecretaria'],
     );
   final int? id;
   final String nome;
@@ -33,6 +35,7 @@ class DTOEvento {
   final String? logotipo;
   final int idadeMinimaAdulto;
   final String? regulamento;
+  final String? contatoSecretaria;
 
   Map<String, dynamic> toJson() => {
       'id': id,
@@ -44,5 +47,6 @@ class DTOEvento {
       'logotipo': logotipo,
       'idadeMinimaAdulto': idadeMinimaAdulto,
       'regulamento': regulamento,
+      'contatoSecretaria': contatoSecretaria,
     };
 }

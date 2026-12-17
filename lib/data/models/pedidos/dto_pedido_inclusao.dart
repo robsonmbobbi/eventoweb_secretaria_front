@@ -1,6 +1,7 @@
 import 'enum_tipo_pedido.dart';
 
 class DTOPedidoInclusao {
+  final int idEvento;
   final List<int> idsInscricoes;
   final double valor;
   final EnumTipoPedido tipo;
@@ -13,6 +14,7 @@ class DTOPedidoInclusao {
   final int? numeroParcelas;
 
   DTOPedidoInclusao({
+    required this.idEvento,
     required this.idsInscricoes,
     required this.valor,
     required this.tipo,
@@ -26,6 +28,7 @@ class DTOPedidoInclusao {
   });
 
   factory DTOPedidoInclusao.fromJson(Map<String, dynamic> json) => DTOPedidoInclusao(
+        idEvento: json['idEvento'],
         idsInscricoes: List<int>.from(json['idsInscricoes']),
         valor: (json['valor'] as num).toDouble(),
         tipo: EnumTipoPedido.values[json['tipo']],
@@ -39,6 +42,7 @@ class DTOPedidoInclusao {
       );
 
   Map<String, dynamic> toJson() => {
+        'idEvento': idEvento,
         'idsInscricoes': idsInscricoes,
         'valor': valor,
         'tipo': tipo.index,

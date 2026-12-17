@@ -39,12 +39,14 @@ class DTODebitoPedido {
   final EnumStatusTransacao status;
   final String? imagemQRCodePixBase64;
   final String? pixCopiaECola;
+  final String? linkPagamento;
 
   DTODebitoPedido({
     required this.tipoTransacao,
     required this.status,
     this.imagemQRCodePixBase64,
     this.pixCopiaECola,
+    this.linkPagamento,
   });
 
   factory DTODebitoPedido.fromJson(Map<String, dynamic> json) => DTODebitoPedido(
@@ -52,6 +54,7 @@ class DTODebitoPedido {
         status: EnumStatusTransacao.values[json['status']],
         imagemQRCodePixBase64: json['imagemQRCodePixBase64'],
         pixCopiaECola: json['pixCopiaECola'],
+        linkPagamento: json['linkPagamento'],
       );
 
   Map<String, dynamic> toJson() => {
@@ -59,5 +62,6 @@ class DTODebitoPedido {
         'status': status.index,
         'imagemQRCodePixBase64': imagemQRCodePixBase64,
         'pixCopiaECola': pixCopiaECola,
+        'linkPagamento': linkPagamento,
       };
 }

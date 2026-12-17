@@ -8,10 +8,10 @@ class FormasPagamentoWS {
 
   FormasPagamentoWS(this._httpClient, this._authRepository);
 
-  Future<List<DTOFormaPagamento>> listar() async {
+  Future<List<DTOFormaPagamento>> listar(int idEvento) async {
     var authData = await _authRepository.get();
     _httpClient.setAuthToken(authData?.authToken ?? "");
-    var dataResponse = await _httpClient.get(path: "/formaspagamento/listar");
+    var dataResponse = await _httpClient.get(path: "/formaspagamento/listar/$idEvento");
 
     if (dataResponse == null || dataResponse == "") {
       return [];

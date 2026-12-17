@@ -3,6 +3,7 @@ import 'package:eventoweb_secretaria_front/data/models/inscricoes/dto_inscricao.
 import 'package:eventoweb_secretaria_front/data/models/inscricoes/dto_inscricao_pesquisa_pessoa.dart';
 import 'package:eventoweb_secretaria_front/data/models/inscricoes/dto_preco_inscricao.dart';
 import 'package:eventoweb_secretaria_front/data/models/pedidos/dto_pedido_inclusao.dart';
+import 'package:eventoweb_secretaria_front/data/models/pedidos/dto_resultado_pedido.dart';
 import 'package:eventoweb_secretaria_front/data/models/pedidos/enum_tipo_pedido.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/financeiro/formas_pagamento_ws.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/inscricoes/inscricoes_ws.dart';
@@ -40,7 +41,11 @@ class PedidoCadastroViewModel extends ChangeNotifier {
   // Dados do pedido
   EnumTipoPedido? tipoPedidoSelecionado;
   Map<int, DTOPrecoInscricao?> precosInscricoes = {};
-  double valorTotal = 0.0;
+  double get valorTotal =>
+      inscricoesNoPedido.fold(0.0, (total, inscricao) => total + obterValorInscricao(inscricao));
+  DTOResultadoPedido? resultadoPedido;
+
+  bool get permiteParcelamento => (formaSelecionada?.nrParcelasMaxima ?? 0) > 1;
   
   late final Command1<void, String> pesquisarCPF;
   late final Command0<void> carregarFormasPagamento;
@@ -95,7 +100,7 @@ class PedidoCadastroViewModel extends ChangeNotifier {
 
   Future<Result<void>> _carregarFormasPagamento() async {
     try {
-      formasPagamento = await formasPagamentoWS.listar();
+      formasPagamento = await formasPagamentoWS.listar(eventViewModel.eventoEscolhido!.id!);
       if (formasPagamento.isNotEmpty) {
         formaSelecionada = formasPagamento.first;
       }
@@ -110,6 +115,7 @@ class PedidoCadastroViewModel extends ChangeNotifier {
     try {
       final resultado = await inscricoesWS.incluir(inscricao);
       inscricoesNoPedido.add(resultado);
+      await _tentarCarregarPrecos();
       notifyListeners();
       return Result.ok(resultado);
     } catch (e) {
@@ -131,26 +137,36 @@ class PedidoCadastroViewModel extends ChangeNotifier {
      return valorForma.preco;
   }
 
+  bool get _faltamPrecos => inscricoesNoPedido.any((i) => precosInscricoes[i.id] == null);
+
+  /// O preço traz os valores de todas as formas de pagamento, então só é
+  /// buscado uma vez por inscrição.
+  Future<void> _carregarPrecosFaltantes() async {
+    for (final inscricao in List.of(inscricoesNoPedido)) {
+      final dataNascimento = inscricao.pessoa.dataNascimento;
+      if (precosInscricoes[inscricao.id] != null || dataNascimento == null) continue;
+
+      precosInscricoes[inscricao.id!] = await precosWS.obterPorIdade(
+        eventViewModel.eventoEscolhido!.id!,
+        dataNascimento,
+      );
+    }
+  }
+
+  /// A inscrição já foi gravada: uma falha ao buscar o preço não pode virar erro
+  /// da gravação. O preço que faltar é buscado de novo ao incluir o pedido.
+  Future<void> _tentarCarregarPrecos() async {
+    try {
+      await _carregarPrecosFaltantes();
+    } catch (e) {
+      debugPrint('Falha ao carregar preços: $e');
+    }
+  }
+
   Future<Result<void>> _selecionarFormaPagamento(DTOFormaPagamento forma) async {
     try {
       formaSelecionada = forma;
-      precosInscricoes.clear();
-      valorTotal = 0.0;
-
-      // Buscar preços para cada inscrição baseado na data de nascimento
-      for (var inscricao in inscricoesNoPedido) {
-        if (inscricao.pessoa.dataNascimento != null) {
-          final preco = await precosWS.obterPorIdade(
-            eventViewModel.eventoEscolhido!.id!,
-            inscricao.pessoa.dataNascimento!,
-          );
-          precosInscricoes[inscricao.id ?? 0] = preco;
-          if (preco != null) {
-            valorTotal += calcularValorInscricao(inscricao, preco, forma);
-          }
-        }
-      }
-
+      await _carregarPrecosFaltantes();
       notifyListeners();
       return Result.ok(null);
     } catch (e) {
@@ -171,11 +187,7 @@ class PedidoCadastroViewModel extends ChangeNotifier {
     // Validações específicas por tipo
     if (tipoPedidoSelecionado == EnumTipoPedido.debito) {
       if (formaSelecionada == null) return false;
-      if ((formaSelecionada?.nrParcelasMinima ?? 0) > 1 &&
-          numeroParcelasController.text.trim().isEmpty) {
-        return false;
-      }
-      if ((formaSelecionada?.nrParcelasMinima ?? 0) > 1) {
+      if (permiteParcelamento) {
         final parcelas = int.tryParse(numeroParcelasController.text);
         if (parcelas == null ||
             parcelas < (formaSelecionada?.nrParcelasMinima ?? 0) ||
@@ -192,6 +204,7 @@ class PedidoCadastroViewModel extends ChangeNotifier {
   }
 
   Future<Result<void>> _validarEIncluirPedido() async {
+    resultadoPedido = null;
     try {
       if (!_validarCamposObrigatorios()) {
         return Result.error(Exception('Preencha todos os campos obrigatórios'));
@@ -201,7 +214,16 @@ class PedidoCadastroViewModel extends ChangeNotifier {
         return Result.error(Exception('Adicione pelo menos uma inscrição'));
       }
 
+      if (tipoPedidoSelecionado == EnumTipoPedido.debito && _faltamPrecos) {
+        await _carregarPrecosFaltantes();
+        notifyListeners();
+        return Result.error(Exception(_faltamPrecos
+            ? 'Há inscrição sem preço cadastrado para a idade'
+            : 'Os valores foram atualizados. Confira o total e inclua novamente'));
+      }
+
       final pedido = DTOPedidoInclusao(
+        idEvento: eventViewModel.eventoEscolhido!.id!,
         idsInscricoes: inscricoesNoPedido.map((i) => i.id!).toList(),
         valor: tipoPedidoSelecionado == EnumTipoPedido.debito ? valorTotal : 0.0,
         tipo: tipoPedidoSelecionado!,
@@ -211,12 +233,12 @@ class PedidoCadastroViewModel extends ChangeNotifier {
         emailPagador: emailPagadorController.text,
         idFormaPagamento: formaSelecionada?.id,
         motivo: tipoPedidoSelecionado == EnumTipoPedido.debito ? null : motivoController.text,
-        numeroParcelas: (formaSelecionada?.nrParcelasMinima ?? 0) > 0
+        numeroParcelas: tipoPedidoSelecionado == EnumTipoPedido.debito && permiteParcelamento
             ? int.tryParse(numeroParcelasController.text)
             : null,
       );
 
-      await pedidosWS.incluir(pedido);
+      resultadoPedido = await pedidosWS.incluir(pedido);
       notifyListeners();
       return Result.ok(null);
     } catch (e) {
@@ -241,7 +263,10 @@ class PedidoCadastroViewModel extends ChangeNotifier {
     try {
       await inscricoesWS.atualizar(inscricao);
       inscricoesNoPedido.add(inscricao);
-      
+      // A data de nascimento pode ter mudado.
+      precosInscricoes.remove(inscricao.id);
+      await _tentarCarregarPrecos();
+
       notifyListeners();
 
       return Result.ok(null);

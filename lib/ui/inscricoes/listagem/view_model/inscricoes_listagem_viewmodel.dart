@@ -138,7 +138,7 @@ class InscricoesListagemViewModel extends ChangeNotifier {
 
   Future<Result<void>> _carregarFormasPagamento() async {
     try {
-      _formasPagamento = await formasPagamentoWS.listar();
+      _formasPagamento = await formasPagamentoWS.listar(eventViewModel.eventoEscolhido!.id!);
       notifyListeners();
       return Result.ok(null);
     } on Exception catch (ex) {
