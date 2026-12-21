@@ -1,5 +1,15 @@
 import 'package:dio/dio.dart';
 
+/// Erro devolvido pela API (ou falha de conexão), com mensagem para o usuário.
+class ApiException implements Exception {
+  ApiException(this.mensagem);
+
+  final String mensagem;
+
+  @override
+  String toString() => mensagem;
+}
+
 class WSClient {
 
   late Dio _httpClient;
@@ -46,10 +56,13 @@ class WSClient {
     on DioException catch(ex) {
       if (ex.response != null) {
         var error = ex.response?.data;
-        throw error['MensagemErro'];
+        if (error is Map && error['MensagemErro'] != null) {
+          throw ApiException(error['MensagemErro'].toString());
+        }
+        throw ApiException('O servidor respondeu com erro ${ex.response?.statusCode ?? ''}'.trim());
       }
 
-      rethrow;
+      throw ApiException('Não foi possível conectar ao servidor.');
     }
     catch (ex) {
       rethrow;

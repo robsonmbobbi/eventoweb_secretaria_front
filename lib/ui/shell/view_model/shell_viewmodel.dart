@@ -1,3 +1,4 @@
+import 'package:eventoweb_secretaria_front/data/models/users/user_objects.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/version_app_repository.dart';
 import 'package:eventoweb_secretaria_front/domain/auth_controller.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ class ShellViewModel extends ChangeNotifier {
   );
 
   Future<String> get versionApp => _versionAppRepository.getVersionApp();
+  Future<DTOUsuario?> get usuario => _authController.user;
 
   Future<void> logout() async {
     await _authController.logout();

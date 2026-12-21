@@ -38,6 +38,12 @@ class InscricoesListagemViewModel extends ChangeNotifier {
   List<DTOFormaPagamento> _formasPagamento = [];
   DTOConsultaRegistroIntegracao? _consultaRegistroSelecionada;
 
+  int? _idEventoCarregado;
+  int _seqSelecao = 0;
+  bool _carregandoDetalhe = false;
+  bool _carregandoPedido = false;
+  Exception? _erroDetalhe;
+
   late final Command1<void, EnumSituacaoInscricao> escolherSituacao;
   late final Command1<void, DTOInscricaoListagem?> selecionarInscricao;
   late final Command1<void, DTORegistroIntegracaoInclusao> incluirRegistroIntegracao;
@@ -54,6 +60,9 @@ class InscricoesListagemViewModel extends ChangeNotifier {
   List<DTORegistroIntegracao> get registrosIntegracao => _registrosIntegracao;
   List<DTOFormaPagamento> get formasPagamento => _formasPagamento;
   DTOConsultaRegistroIntegracao? get consultaRegistroSelecionada => _consultaRegistroSelecionada;
+  bool get carregandoDetalhe => _carregandoDetalhe;
+  bool get carregandoPedido => _carregandoPedido;
+  Exception? get erroDetalhe => _erroDetalhe;
 
   InscricoesListagemViewModel({
     required this.inscricoesWS, 
@@ -74,22 +83,28 @@ class InscricoesListagemViewModel extends ChangeNotifier {
     consultarRegistroIntegracao = Command1<void, int>(_consultarRegistroIntegracao);
   }
 
+  /// Recarrega a situação atual (ou Pendentes), mesmo que já esteja carregada.
+  Future<void> recarregar() {
+    _idEventoCarregado = null;
+    return escolherSituacao.execute(_situacaoEscolhida ?? EnumSituacaoInscricao.pendente);
+  }
+
   Future<Result<void>> _escolherSituacao(EnumSituacaoInscricao novaSituacao) async {
-    if (novaSituacao == _situacaoEscolhida) {
+    final idEvento = eventViewModel.eventoEscolhido!.id!;
+    if (novaSituacao == _situacaoEscolhida && idEvento == _idEventoCarregado) {
       return Result.ok(null);
     }
 
-    try {
-      inscricoes
-          ..clear()
-          ..addAll(await inscricoesWS.listar(eventViewModel.eventoEscolhido!.id!, novaSituacao));
+    // O filtro muda na hora; a lista chega depois (e fica vazia em caso de erro).
+    _situacaoEscolhida = novaSituacao;
+    _idEventoCarregado = null;
+    inscricoes.clear();
+    _limparSelecao();
+    notifyListeners();
 
-      _situacaoEscolhida = novaSituacao;
-      _inscricaoListagemSelecionada = null;
-      _inscricaoCompletaSelecionada = null;
-      _pedidoDaInscricaoSelecionada = null;
-      _registrosIntegracao = [];
-      
+    try {
+      inscricoes.addAll(await inscricoesWS.listar(idEvento, novaSituacao));
+      _idEventoCarregado = idEvento;
       notifyListeners();
 
       return Result.ok(null);
@@ -99,27 +114,74 @@ class InscricoesListagemViewModel extends ChangeNotifier {
     }
   }
 
-  Future<Result<void>> _selecionarInscricao(DTOInscricaoListagem? inscricao) async {
-    _inscricaoListagemSelecionada = inscricao;
+  void _limparSelecao() {
+    _seqSelecao++;
+    _inscricaoListagemSelecionada = null;
     _inscricaoCompletaSelecionada = null;
     _pedidoDaInscricaoSelecionada = null;
     _registrosIntegracao = [];
-    
-    if (inscricao != null && inscricao.id != null) {
-      try {
-        _inscricaoCompletaSelecionada = await inscricoesWS.obterPorId(inscricao.id!);
-        _pedidoDaInscricaoSelecionada = await pedidosWS.obterPorInscricao(inscricao.id!);
-        
-        if (_pedidoDaInscricaoSelecionada != null) {
-          _registrosIntegracao = await registrosIntegracaoWS.listarPorConta(_pedidoDaInscricaoSelecionada!.conta.id);
-        }
-      } catch (e) {
-        print("Erro ao carregar detalhes: $e");
-      }
+    _carregandoDetalhe = false;
+    _carregandoPedido = false;
+    _erroDetalhe = null;
+  }
+
+  Future<Result<void>> _selecionarInscricao(DTOInscricaoListagem? inscricao) => selecionar(inscricao);
+
+  /// Seleciona e carrega o detalhe (inscrição, depois pedido e cobranças).
+  /// Não fica bloqueado enquanto outra seleção carrega: vale a última.
+  Future<Result<void>> selecionar(DTOInscricaoListagem? inscricao) async {
+    _limparSelecao();
+    final seq = _seqSelecao;
+    _inscricaoListagemSelecionada = inscricao;
+
+    if (inscricao == null || inscricao.id == null) {
+      notifyListeners();
+      return Result.ok(null);
     }
-    
+
+    _carregandoDetalhe = true;
     notifyListeners();
+
+    try {
+      final completa = await inscricoesWS.obterPorId(inscricao.id!);
+      if (seq != _seqSelecao) return Result.ok(null);
+      _inscricaoCompletaSelecionada = completa;
+    } on Exception catch (ex) {
+      if (seq != _seqSelecao) return Result.ok(null);
+      _erroDetalhe = ex;
+      _carregandoDetalhe = false;
+      notifyListeners();
+      return Result.error(ex);
+    }
+
+    _carregandoDetalhe = false;
+    final emLimbo = (_inscricaoCompletaSelecionada!.situacao ?? inscricao.situacao) == EnumSituacaoInscricao.limbo;
+    _carregandoPedido = !emLimbo;
+    notifyListeners();
+    if (emLimbo) return Result.ok(null);
+
+    try {
+      final pedido = await pedidosWS.obterPorInscricao(inscricao.id!);
+      if (seq != _seqSelecao) return Result.ok(null);
+      _pedidoDaInscricaoSelecionada = pedido;
+      final registros = await registrosIntegracaoWS.listarPorConta(pedido.conta.id);
+      if (seq != _seqSelecao) return Result.ok(null);
+      _registrosIntegracao = registros;
+    } on Exception {
+      // Sem pedido (ou falha ao obtê-lo): o detalhe mostra a inscrição sem a seção financeira.
+    }
+
+    if (seq == _seqSelecao) {
+      _carregandoPedido = false;
+      notifyListeners();
+    }
     return Result.ok(null);
+  }
+
+  /// Recarrega pedido, conta e cobranças da inscrição selecionada (ex.: após liquidar).
+  Future<void> recarregarSelecionada() async {
+    final atual = _inscricaoListagemSelecionada;
+    if (atual != null) await selecionar(atual);
   }
 
   Future<Result<void>> _incluirRegistroIntegracao(DTORegistroIntegracaoInclusao dto) async {
@@ -187,12 +249,8 @@ class InscricoesListagemViewModel extends ChangeNotifier {
             ));
       }
       
-      // Limpar seleção
-      _inscricaoListagemSelecionada = null;
-      _inscricaoCompletaSelecionada = null;
-      _pedidoDaInscricaoSelecionada = null;
-      _registrosIntegracao = [];
-      
+      _limparSelecao();
+
       notifyListeners();
       return Result.ok(null);
     } on Exception catch (ex) {
@@ -214,12 +272,8 @@ class InscricoesListagemViewModel extends ChangeNotifier {
             ));
       }
       
-      // Limpar seleção
-      _inscricaoListagemSelecionada = null;
-      _inscricaoCompletaSelecionada = null;
-      _pedidoDaInscricaoSelecionada = null;
-      _registrosIntegracao = [];
-      
+      _limparSelecao();
+
       notifyListeners();
       return Result.ok(null);
     } on Exception catch (ex) {

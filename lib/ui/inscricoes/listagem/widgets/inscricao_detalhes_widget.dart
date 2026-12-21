@@ -1,542 +1,714 @@
+import 'package:eventoweb_secretaria_front/data/models/inscricoes/dto_inscricao.dart';
+import 'package:eventoweb_secretaria_front/data/models/inscricoes/dto_inscricao_listagem.dart';
+import 'package:eventoweb_secretaria_front/data/models/inscricoes/dto_responsavel.dart';
 import 'package:eventoweb_secretaria_front/data/models/inscricoes/enum_situacao_inscricao.dart';
 import 'package:eventoweb_secretaria_front/data/models/inscricoes/enum_tipo_inscricao.dart';
-import 'package:eventoweb_secretaria_front/data/models/inscricoes/enum_tipo_participante.dart';
+import 'package:eventoweb_secretaria_front/data/models/pedidos/dto_pedido.dart';
 import 'package:eventoweb_secretaria_front/data/models/pedidos/enum_tipo_pedido.dart';
-import 'package:eventoweb_secretaria_front/data/models/financeiro/dto_liquidacao_conta.dart';
 import 'package:eventoweb_secretaria_front/ui/inscricoes/listagem/view_model/inscricoes_listagem_viewmodel.dart';
 import 'package:eventoweb_secretaria_front/ui/inscricoes/listagem/widgets/inscricao_form_dialog.dart';
 import 'package:eventoweb_secretaria_front/ui/inscricoes/listagem/widgets/integracao_card_widget.dart';
 import 'package:eventoweb_secretaria_front/ui/inscricoes/listagem/widgets/novo_registro_integracao_dialog.dart';
 import 'package:eventoweb_secretaria_front/utils/result.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../utils/mensagem_erro.dart';
+import '../../../core/themes/app_colors.dart';
+import '../../../core/themes/app_tokens.dart';
+import '../../../core/ui/confirm_dialog.dart';
+import '../../../core/ui/empty_state.dart';
+import '../../../core/ui/formatacao.dart';
+import '../../../core/ui/message_panel_widget.dart';
+import '../../../core/ui/section_card.dart';
+import '../../../core/ui/skeleton.dart';
+import '../../../core/ui/status_badge.dart';
+import 'liquidar_conta_dialog.dart';
+
+/// Detalhe da inscrição selecionada (painel à direita no desktop, página no mobile).
 class InscricaoDetalhesWidget extends StatelessWidget {
   final InscricoesListagemViewModel viewModel;
 
-  const InscricaoDetalhesWidget({required this.viewModel, super.key});
+  /// No mobile, Aceitar/Rejeitar vão para uma barra fixa embaixo.
+  final bool acoesNoRodape;
 
-  String _formatCPF(String cpf) {
-    if (cpf.length != 11) return cpf;
-    return '${cpf.substring(0, 3)}.${cpf.substring(3, 6)}.${cpf.substring(6, 9)}-${cpf.substring(9)}';
-  }
+  /// Chamado quando a inscrição sai da lista (aceita/rejeitada), para fechar a página no mobile.
+  final VoidCallback? onConcluido;
 
-  String _formatPhone(String phone) {
-    final digits = phone.replaceAll(RegExp(r'\D'), '');
-    if (digits.length == 11) {
-      return '(${digits.substring(0, 2)}) ${digits.substring(2, 7)}-${digits.substring(7)}';
-    } else if (digits.length == 10) {
-      return '(${digits.substring(0, 2)}) ${digits.substring(2, 6)}-${digits.substring(6)}';
-    }
-    return phone;
-  }
+  const InscricaoDetalhesWidget({
+    required this.viewModel,
+    this.acoesNoRodape = false,
+    this.onConcluido,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
-    if (viewModel.inscricaoSelecionada == null) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([viewModel, viewModel.aceitarInscricao, viewModel.rejeitarInscricao]),
+      builder: (context, _) => _conteudo(context),
+    );
+  }
+
+  Widget _conteudo(BuildContext context) {
+    final selecionada = viewModel.inscricaoSelecionada;
+    if (selecionada == null) {
       return const Center(
-        child: Text('Selecione uma inscrição para ver os detalhes.'),
+        child: SingleChildScrollView(
+          child: EmptyState(
+            icon: Icons.touch_app_outlined,
+            title: 'Selecione uma inscrição para ver os detalhes',
+            description: 'Clique numa linha da lista. Use ↑ e ↓ para navegar pelo teclado.',
+          ),
+        ),
+      );
+    }
+
+    if (viewModel.erroDetalhe != null) {
+      return Center(
+        child: SingleChildScrollView(
+          child: EmptyState.error(
+            title: 'Não foi possível carregar os detalhes',
+            description: 'A lista continua disponível. Tente de novo ou escolha outra inscrição.',
+            footnote: mensagemDeErro(viewModel.erroDetalhe),
+            onAction: viewModel.recarregarSelecionada,
+          ),
+        ),
       );
     }
 
     final inscricao = viewModel.inscricaoCompletaSelecionada;
-    final pedido = viewModel.pedidoDaInscricaoSelecionada;
-    final integracoes = viewModel.registrosIntegracao;
-    final currencyFormat = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
-    final dateFormat = DateFormat('dd/MM/yyyy');
-
-    if (inscricao == null) {
-      return const Center(child: CircularProgressIndicator());
+    if (viewModel.carregandoDetalhe || inscricao == null) {
+      return const _DetalheSkeleton();
     }
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16.0),
+    final mobile = AppBreakpoints.ofContext(context) == AppBreakpoint.mobile;
+    final pad = mobile ? AppSpacing.s4 : AppSpacing.s5;
+    final pendente = inscricao.situacao == EnumSituacaoInscricao.pendente;
+    final ocupado = viewModel.aceitarInscricao.running || viewModel.rejeitarInscricao.running;
+
+    final rolagem = SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(pad, pad, pad, pad + AppSpacing.s4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.s4,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Detalhes da Inscrição',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              Row(
-                children: [
-                  if (inscricao.situacao == EnumSituacaoInscricao.pendente)
-                    IconButton(
-                      icon: const Icon(Icons.check_circle_outline),
-                      tooltip: 'Aceitar Inscrição',
-                      color: Colors.green,
-                      onPressed: () => _aceitarInscricao(context),
-                    ),
-                  if (inscricao.situacao == EnumSituacaoInscricao.pendente)
-                    IconButton(
-                      icon: const Icon(Icons.cancel_outlined),
-                      tooltip: 'Rejeitar Inscrição',
-                      color: Colors.orange,
-                      onPressed: () => _rejeitarInscricao(context),
-                    ),
-                  IconButton(
-                    icon: const Icon(Icons.edit),
-                    tooltip: 'Editar Inscrição',
-                    onPressed: () {
-                       showDialog(
-                         context: context,
-                         barrierDismissible: false,
-                         builder: (context) => InscricaoFormDialog(
-                           idEvento: viewModel.eventViewModel.eventoEscolhido!.id!,
-                           idadeMinimaAdulto: viewModel.eventViewModel.eventoEscolhido!.idadeMinimaAdulto,
-                           inscricoesWS: viewModel.inscricoesWS,
-                           inscricao: inscricao,
-                           onSave: (inscricaoAtualizada) async {
-                             await viewModel.atualizarInscricao.execute(inscricaoAtualizada);
-                             final res = viewModel.atualizarInscricao.result;
-                             if (context.mounted) {
-                               if (res is OkCommand) {
-                                 Navigator.pop(context);
-                               } else if (res is ErrorCommand) {
-                                 ScaffoldMessenger.of(context).showSnackBar(
-                                   SnackBar(content: Text('Erro ao atualizar: ${res.error}'))
-                                 );
-                               }
-                             }
-                           },
-                         ),
-                       );
-                    },
+          _Topo(
+            inscricao: inscricao,
+            listagem: selecionada,
+            acoes: [
+              if (pendente && !acoesNoRodape) ...[
+                FilledButton.icon(
+                  onPressed: ocupado ? null : () => _aceitar(context, inscricao),
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: Text(viewModel.aceitarInscricao.running ? 'Aceitando…' : 'Aceitar'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: ocupado ? null : () => _rejeitar(context, inscricao),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
                   ),
-                ],
+                  icon: const Icon(Icons.block_rounded, size: 18),
+                  label: Text(viewModel.rejeitarInscricao.running ? 'Rejeitando…' : 'Rejeitar'),
+                ),
+              ],
+              OutlinedButton.icon(
+                onPressed: ocupado ? null : () => _editar(context, inscricao),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text('Editar'),
               ),
             ],
           ),
-          const Divider(),
-          
-          _buildSectionTitle(context, 'Dados Pessoais'),
-          _buildInfoRow('Nome:', inscricao.pessoa.nome),
-          _buildInfoRow('CPF:', _formatCPF(inscricao.pessoa.cpf)),
-          _buildInfoRow('Data Nasc.:', inscricao.pessoa.dataNascimento != null ? dateFormat.format(inscricao.pessoa.dataNascimento!) : '-'),
-          _buildInfoRow('E-mail:', inscricao.pessoa.email),
-          _buildInfoRow('Celular:', _formatPhone(inscricao.pessoa.celular)),
-          _buildInfoRow('Cidade/UF:', '${inscricao.pessoa.cidade ?? ""}/${inscricao.pessoa.uf ?? ""}'),
-          _buildInfoRow('Sexo:', inscricao.pessoa.sexo?.name ?? '-'),
+          ..._secoesPessoa(context, inscricao),
+          ..._secoesFinanceiras(context, inscricao),
+        ],
+      ),
+    );
 
-          _buildSectionTitle(context, 'Detalhes da Participação'),
-          _buildInfoRow('Tipo Inscrição:', inscricao.tipo.name),
-          if (inscricao.tipo == EnumTipoInscricao.adulto) ...[
-            _buildInfoRow('Tipo Participante:', _getTipoDescricao(inscricao)),
-            _buildInfoRow('Instituição:', inscricao.instituicoesEspiritasFrequenta ?? '-'),
-          ],
-          _buildInfoRow('Dormirá no Evento:', inscricao.dormeEvento ? 'Sim' : 'Não'),
-          _buildInfoRow('Nome Crachá:', inscricao.nomeCracha ?? '-'),
-          _buildInfoRow('Observações:', inscricao.observacoes ?? '-'),
+    if (!(acoesNoRodape && pendente)) return rolagem;
 
-          if (inscricao.responsavel1 != null) ...[
-             _buildSectionTitle(context, 'Responsável 1'),
-             _buildInfoRow('Nome:', inscricao.responsavel1!.nome ?? ""),
-             _buildInfoRow('CPF:', _formatCPF(inscricao.responsavel1!.cpf ?? "")),
-          ],
-          if (inscricao.responsavel2 != null) ...[
-             _buildSectionTitle(context, 'Responsável 2'),
-             _buildInfoRow('Nome:', inscricao.responsavel2!.nome ?? ""),
-             _buildInfoRow('CPF:', _formatCPF(inscricao.responsavel2!.cpf ?? "")),
-          ],
-
-          const SizedBox(height: 24),
-          if (inscricao.situacao != EnumSituacaoInscricao.limbo) ...[
-            Text(
-              'Dados do Pedido',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const Divider(),
-            if (pedido != null) ...[
-            _buildInfoRow('ID Pedido: ', pedido.id.toString()),
-            _buildInfoRow('Valor Pedido:', currencyFormat.format(pedido.valor)),
-            _buildInfoRow('Tipo Pedido:', pedido.tipo.name.toUpperCase()),
-            if (pedido.tipo == EnumTipoPedido.debito && pedido.formaPagamento != null)
-              _buildInfoRow('Forma Pgto:', pedido.formaPagamento!.nome),
-            _buildInfoRow('Pagador:', pedido.pagador.nome),
-            _buildInfoRow('CPF Pagador:', _formatCPF(pedido.pagador.cpf)),
-            _buildInfoRow('E-mail Pagador:', pedido.pagador.email),
-            _buildInfoRow('Tel. Pagador:', _formatPhone(pedido.pagador.celular)),
-            
-            const SizedBox(height: 12),
-            _buildInfoRow('Situação Conta:', pedido.conta.liquidado ? 'LIQUIDADA' : 'EM ABERTO'),
-            _buildInfoRow('Valor Conta:', currencyFormat.format(pedido.conta.valor)),
-            _buildInfoRow('Valor Pago:', currencyFormat.format(pedido.conta.valorTotalTransacoes)),
-            
-            _buildSectionTitle(context, 'Inscrições Vinculadas'),
-            ...pedido.inscricoes.map((insV) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4.0),
-              child: Card(
-                child: ListTile(
-                  dense: true,
-                  title: Text(insV.nome, style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text('${insV.tipo.name} - ${insV.cidade ?? ""}/${insV.uf ?? ""}'),
+    return Column(
+      children: [
+        Expanded(child: rolagem),
+        Container(
+          height: AppSizes.bottomActionBarHeight,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s4, vertical: AppSpacing.s3),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerLowest,
+            border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+          ),
+          child: Row(
+            spacing: AppSpacing.s3,
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: ocupado ? null : () => _rejeitar(context, inscricao),
+                  style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                  icon: const Icon(Icons.block_rounded, size: 18),
+                  label: const Text('Rejeitar'),
                 ),
               ),
-            )),
-            ] else
-              const Text('Carregando dados do pedido...'),
-          ],
-
-          if (inscricao.situacao != EnumSituacaoInscricao.limbo) ...[
-            const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Registros de Integração',
-                  style: Theme.of(context).textTheme.titleMedium,
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: ocupado ? null : () => _aceitar(context, inscricao),
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: Text(viewModel.aceitarInscricao.running ? 'Aceitando…' : 'Aceitar'),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.add_circle_outline),
-                  tooltip: 'Novo Registro de Integração',
-                  onPressed: () {
-                     showDialog(
-                       context: context,
-                       barrierDismissible: false,
-                       builder: (context) => NovoRegistroIntegracaoDialog(viewModel: viewModel),
-                     );
-                  },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ───────────────────────────── seções
+
+  List<Widget> _secoesPessoa(BuildContext context, DTOInscricao ins) {
+    final p = ins.pessoa;
+    final adulto = ins.tipo == EnumTipoInscricao.adulto;
+    final restricao = p.ehDiabetico || p.ehVegetariano || (p.alergiaAlimentos?.trim().isNotEmpty ?? false);
+    final app = AppColors.of(context);
+    String simNao(bool v) => v ? 'Sim' : 'Não';
+    String ou(String? v) => (v == null || v.trim().isEmpty) ? '—' : v;
+
+    return [
+      SectionCard(
+        icon: Icons.person_outline_rounded,
+        title: 'Dados pessoais',
+        child: InfoGrid([
+          InfoPair('CPF', Fmt.cpf(p.cpf)),
+          InfoPair('Celular', Fmt.celular(p.celular)),
+          InfoPair('E-mail', ou(p.email), fullWidth: true),
+          InfoPair(
+            'Nascimento',
+            p.dataNascimento == null ? '—' : '${Fmt.data(p.dataNascimento)} · ${Fmt.idade(p.dataNascimento!)} anos',
+          ),
+          InfoPair('Sexo', Fmt.sexo(p.sexo)),
+          InfoPair('Cidade/UF', [p.cidade, p.uf].where((e) => e != null && e.isNotEmpty).join('/').ifEmpty('—')),
+        ]),
+      ),
+      SectionCard(
+        icon: Icons.badge_outlined,
+        title: 'Participação',
+        child: InfoGrid([
+          InfoPair('Nome no crachá', ou(ins.nomeCracha)),
+          if (adulto) InfoPair('Participação', Fmt.tipoParticipante(ins.tipoParticipante)),
+          if (adulto) InfoPair('Instituição espírita', ou(ins.instituicoesEspiritasFrequenta), fullWidth: true),
+          InfoPair('Dorme no evento', simNao(ins.dormeEvento)),
+          InfoPair('Observações', ou(ins.observacoes), fullWidth: true),
+        ]),
+      ),
+      SectionCard(
+        icon: Icons.restaurant_outlined,
+        title: 'Saúde e alimentação',
+        accent: restricao ? app.warningIcon : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.s3,
+          children: [
+            if (restricao)
+              const MessagePanelWidget(
+                type: MessagePanelType.warning,
+                message: 'Possui restrição alimentar',
+                margin: EdgeInsets.zero,
+              ),
+            InfoGrid([
+              InfoPair('Alergias', ou(p.alergiaAlimentos), fullWidth: true),
+              InfoPair('Diabético', simNao(p.ehDiabetico)),
+              InfoPair('Vegetariano', simNao(p.ehVegetariano)),
+              InfoPair('Usa adoçante', simNao(p.usaAdocanteDiariamente)),
+            ]),
+          ],
+        ),
+      ),
+      if (!adulto)
+        SectionCard(
+          icon: Icons.family_restroom_rounded,
+          title: 'Responsáveis',
+          subtitle: 'obrigatório para Infantil',
+          child: Column(
+            spacing: AppSpacing.s2,
+            children: [
+              if (ins.responsavel1 == null && ins.responsavel2 == null)
+                const MessagePanelWidget(
+                  type: MessagePanelType.warning,
+                  message: 'Nenhum responsável informado. Edite a inscrição para incluir.',
+                  margin: EdgeInsets.zero,
+                ),
+              if (ins.responsavel1 != null) _LinhaResponsavel(rotulo: 'Responsável 1', r: ins.responsavel1!, onTap: () => _abrir(ins.responsavel1!)),
+              if (ins.responsavel2 != null) _LinhaResponsavel(rotulo: 'Responsável 2', r: ins.responsavel2!, onTap: () => _abrir(ins.responsavel2!)),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  void _abrir(DTOResponsavel r) {
+    // A listagem não traz o responsável completo; o detalhe é carregado pelo id.
+    final l = viewModel.inscricaoSelecionada!;
+    viewModel.selecionar(DTOInscricaoListagem(
+      id: r.idInscricao,
+      nome: r.nome ?? '',
+      tipo: EnumTipoInscricao.adulto,
+      situacao: l.situacao,
+      dormira: false,
+    ));
+  }
+
+  List<Widget> _secoesFinanceiras(BuildContext context, DTOInscricao ins) {
+    final cs = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+
+    if (ins.situacao == EnumSituacaoInscricao.limbo) {
+      return [
+        MessagePanelWidget(
+          type: MessagePanelType.info,
+          title: 'Inscrição em limbo, sem pedido',
+          message: 'Ela foi iniciada, mas ninguém gerou o pedido de pagamento. Inclua-a num novo pedido para seguir.',
+          actionLabel: 'Incluir em novo pedido',
+          onAction: () => context.go('/evento/${ins.idEvento}/pedidos/novo'),
+          margin: EdgeInsets.zero,
+        ),
+        SectionCard(
+          icon: Icons.account_balance_wallet_outlined,
+          title: 'Conta e pagamentos',
+          child: Text('Sem conta: a conta é criada junto com o pedido.', style: text.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+        ),
+      ];
+    }
+
+    if (viewModel.carregandoPedido) {
+      return [
+        SectionCard(
+          icon: Icons.receipt_long_outlined,
+          title: 'Pedido',
+          child: SkeletonPulse(
+            label: 'Carregando pedido e conta',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpacing.s2,
+              children: [
+                Text('Carregando pedido e conta…', style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                const SkeletonBox(width: 220, height: 14),
+                const SkeletonBox(width: 160, height: 14),
+                const SkeletonBox(width: 260, height: 14),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+
+    final pedido = viewModel.pedidoDaInscricaoSelecionada;
+    if (pedido == null) {
+      return [
+        const MessagePanelWidget(
+          type: MessagePanelType.warning,
+          title: 'Pedido não encontrado',
+          message: 'Não localizamos o pedido desta inscrição. Recarregue para tentar de novo.',
+          margin: EdgeInsets.zero,
+        ),
+      ];
+    }
+
+    return [_SecaoPedido(pedido: pedido, idAtual: ins.id, viewModel: viewModel), _secaoConta(context, pedido)];
+  }
+
+  Widget _secaoConta(BuildContext context, DTOPedido pedido) {
+    final cs = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final status = StatusColors.of(context);
+    final conta = pedido.conta;
+    final pago = conta.valorTotalTransacoes;
+    final falta = (conta.valor - pago).clamp(0, double.infinity);
+    final progresso = conta.valor <= 0 ? 1.0 : (pago / conta.valor).clamp(0.0, 1.0);
+    final registros = viewModel.registrosIntegracao;
+    final tabular = const [FontFeature.tabularFigures()];
+
+    return SectionCard(
+      icon: Icons.account_balance_wallet_outlined,
+      title: 'Conta e pagamentos',
+      trailing: StatusBadge(
+        label: conta.liquidado ? 'Liquidada' : 'Em aberto',
+        style: conta.liquidado ? status.contaLiquidada : status.contaEmAberto,
+        dense: true,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.s3,
+        children: [
+          Text.rich(
+            TextSpan(children: [
+              const TextSpan(text: 'Pago '),
+              TextSpan(text: Fmt.moeda(pago), style: const TextStyle(fontWeight: FontWeight.w700)),
+              TextSpan(text: ' de ${Fmt.moeda(conta.valor)}'),
+            ]),
+            style: text.bodyMedium?.copyWith(fontFeatures: tabular),
+          ),
+          Semantics(
+            label: 'Pago ${(progresso * 100).round()}%',
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.full),
+              child: LinearProgressIndicator(
+                value: progresso,
+                minHeight: 8,
+                backgroundColor: cs.surfaceContainerHigh,
+                color: conta.liquidado ? AppColors.of(context).success : cs.primary,
+              ),
+            ),
+          ),
+          if (!conta.liquidado && falta > 0)
+            Text('Falta ${Fmt.moeda(falta)}', style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant, fontFeatures: tabular)),
+          if (pedido.tipo == EnumTipoPedido.debito) ...[
+            const SizedBox(height: AppSpacing.s1),
+            Text('Cobranças no gateway (${registros.length})', style: text.labelLarge),
+            if (registros.isEmpty)
+              Text('Nenhuma cobrança gerada ainda.', style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant))
+            else
+              for (final r in registros) IntegracaoCardWidget(registro: r, viewModel: viewModel),
+          ],
+          if (!conta.liquidado)
+            Wrap(
+              spacing: AppSpacing.s2,
+              runSpacing: AppSpacing.s2,
+              children: [
+                if (pedido.tipo == EnumTipoPedido.debito)
+                  OutlinedButton.icon(
+                    onPressed: () => showDialog(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (_) => NovoRegistroIntegracaoDialog(viewModel: viewModel),
+                    ),
+                    icon: const Icon(Icons.add_card_rounded, size: 18),
+                    label: const Text('Nova cobrança'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () => _liquidar(context),
+                  icon: const Icon(Icons.task_alt_rounded, size: 18),
+                  label: const Text('Liquidar conta'),
                 ),
               ],
             ),
-            const Divider(),
-            if (integracoes.isEmpty)
-              const Text('Nenhum registro de integração encontrado.')
-            else
-              ...integracoes.map((reg) => IntegracaoCardWidget(registro: reg, viewModel: viewModel)),
-            
-            const SizedBox(height: 16),
-            if (pedido != null)
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: pedido.conta.liquidado ? null : () => _showLiquidarConta(context),
-                  icon: const Icon(Icons.check_circle_outline),
-                  label: const Text('Liquidar Conta Diretamente'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: pedido.conta.liquidado ? Colors.grey : Colors.green,
-                    foregroundColor: Colors.white,
-                  ),
-                ),
-              ),
-          ],
         ],
       ),
     );
   }
 
-  Widget _buildSectionTitle(BuildContext context, String title) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 16.0, bottom: 8.0),
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).primaryColor, fontWeight: FontWeight.bold),
+  // ───────────────────────────── ações
+
+  Future<void> _aceitar(BuildContext context, DTOInscricao ins) async {
+    final cmd = viewModel.aceitarInscricao;
+    await cmd.execute(ins.id!);
+    final res = cmd.result;
+    cmd.clearResult();
+    if (!context.mounted) return;
+    if (res is ErrorCommand) {
+      mostrarErro(context, 'Não foi possível aceitar: ${mensagemDeErro(res.error)}');
+    } else {
+      mostrarSucesso(context, 'Inscrição aceita');
+      onConcluido?.call();
+    }
+  }
+
+  Future<void> _rejeitar(BuildContext context, DTOInscricao ins) async {
+    final ok = await confirmar(
+      context,
+      titulo: 'Rejeitar a inscrição de ${ins.pessoa.nome.split(' ').first}?',
+      mensagem: const Text(
+        'A inscrição não é excluída: ela vai para Rejeitadas e pode ser consultada depois.',
       ),
+      confirmarLabel: 'Rejeitar inscrição',
+      confirmarIcon: Icons.block_rounded,
+      perigo: true,
     );
-  }
+    if (!ok || !context.mounted) return;
 
-  Future<void> _aceitarInscricao(BuildContext context) async {
-    if (viewModel.inscricaoSelecionada?.id == null) return;
-    
-    await viewModel.aceitarInscricao.execute(
-      viewModel.inscricaoSelecionada!.id!
-    );
-    
-    final res = viewModel.aceitarInscricao.result;
-    if (context.mounted) {
-      if (res is OkCommand) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Inscrição aceita com sucesso!'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      } else if (res is ErrorCommand) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao aceitar: ${res.error}'))
-        );
-      }
+    final cmd = viewModel.rejeitarInscricao;
+    await cmd.execute(ins.id!);
+    final res = cmd.result;
+    cmd.clearResult();
+    if (!context.mounted) return;
+    if (res is ErrorCommand) {
+      mostrarErro(context, 'Não foi possível rejeitar: ${mensagemDeErro(res.error)}');
+    } else {
+      mostrarSucesso(
+        context,
+        'Inscrição rejeitada',
+        acao: 'Ver',
+        onAcao: () => viewModel.escolherSituacao.execute(EnumSituacaoInscricao.rejeitada),
+      );
+      onConcluido?.call();
     }
   }
 
-  Future<void> _rejeitarInscricao(BuildContext context) async {
-    if (viewModel.inscricaoSelecionada?.id == null) return;
-    
-    await viewModel.rejeitarInscricao.execute(
-      viewModel.inscricaoSelecionada!.id!
-    );
-    
-    final res = viewModel.rejeitarInscricao.result;
-    if (context.mounted) {
-      if (res is OkCommand) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Inscrição rejeitada com sucesso!'),
-            backgroundColor: Colors.orange,
-          ),
-        );
-      } else if (res is ErrorCommand) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao rejeitar: ${res.error}'))
-        );
-      }
-    }
-  }
-
-  void _showLiquidarConta(BuildContext context) {
+  void _editar(BuildContext context, DTOInscricao ins) {
+    final evento = viewModel.eventViewModel.eventoEscolhido!;
     showDialog(
       context: context,
-      builder: (context) => _LiquidarContaDialog(
-        viewModel: viewModel,
-        idConta: viewModel.pedidoDaInscricaoSelecionada?.conta.id ?? 0,
-        onSuccess: () {
-          // Atualizar dados após liquidação bem-sucedida
-          if (viewModel.inscricaoSelecionada != null) {
-            viewModel.selecionarInscricao.execute(viewModel.inscricaoSelecionada!);
-          }
+      barrierDismissible: false,
+      builder: (_) => InscricaoFormDialog(
+        idEvento: evento.id!,
+        nomeEvento: evento.nome,
+        idadeMinimaAdulto: evento.idadeMinimaAdulto,
+        inscricoesWS: viewModel.inscricoesWS,
+        inscricao: ins,
+        onSave: (atualizada) async {
+          final cmd = viewModel.atualizarInscricao;
+          await cmd.execute(atualizada);
+          final res = cmd.result;
+          cmd.clearResult();
+          if (res is ErrorCommand) return mensagemDeErro(res.error);
+          if (context.mounted) mostrarSucesso(context, 'Inscrição atualizada');
+          return null;
         },
       ),
     );
   }
 
-  Widget _buildInfoRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4.0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 130,
-            child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold))
-          ),
-          const SizedBox(width: 8),
-          Expanded(child: Text(value)),
-        ],
-      ),
+  Future<void> _liquidar(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => LiquidarContaDialog(viewModel: viewModel),
     );
-  }
-
-  String _getTipoDescricao(dynamic inscricao) {
-    if (inscricao.tipoParticipante == null) return 'Não informado';
-    
-    switch (inscricao.tipoParticipante) {
-      case EnumTipoParticipante.participante: return 'Participante';
-      case EnumTipoParticipante.participanteTrabalhador: return 'Participante/Trabalhador';
-      case EnumTipoParticipante.trabalhador: return 'Trabalhador';
-      default: return 'Adulto';
+    if (ok == true && context.mounted) {
+      mostrarSucesso(context, 'Conta liquidada');
+      viewModel.recarregarSelecionada();
     }
   }
 }
 
-class _LiquidarContaDialog extends StatefulWidget {
-  final InscricoesListagemViewModel viewModel;
-  final int idConta;
-  final VoidCallback onSuccess;
-
-  const _LiquidarContaDialog({
-    required this.viewModel,
-    required this.idConta,
-    required this.onSuccess,
-  });
-
-  @override
-  State<_LiquidarContaDialog> createState() => _LiquidarContaDialogState();
+extension on String {
+  String ifEmpty(String alternativa) => isEmpty ? alternativa : this;
 }
 
-class _LiquidarContaDialogState extends State<_LiquidarContaDialog> {
-  final TextEditingController _valorPagoController = TextEditingController();
-  int? _contaBancariaId;
-  bool _isLoading = false;
-  bool _isLoadingContas = true;
-  List<dynamic> _contas = [];
-  String? _errorMessage;
+// ───────────────────────────── partes
 
-  @override
-  void initState() {
-    super.initState();
-    _loadContas();
-  }
+class _Topo extends StatelessWidget {
+  const _Topo({required this.inscricao, required this.listagem, required this.acoes});
 
-  Future<void> _loadContas() async {
-    try {
-      final contas = await widget.viewModel.contasBancariasWS.listar();
-      setState(() {
-        _contas = contas;
-        _isLoadingContas = false;
-      });
-    } catch (e) {
-      setState(() {
-        _errorMessage = 'Erro ao carregar contas bancárias: $e';
-        _isLoadingContas = false;
-      });
-    }
-  }
-
-  Future<void> _liquidarConta() async {
-    // Validações
-    final valorText = _valorPagoController.text.trim();
-    if (valorText.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Informe o valor pago.')),
-      );
-      return;
-    }
-
-    if (_contaBancariaId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Selecione uma conta bancária.')),
-      );
-      return;
-    }
-
-    final valor = double.tryParse(valorText.replaceAll(',', '.'));
-    if (valor == null || valor <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Informe um valor válido.')),
-      );
-      return;
-    }
-
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      final dto = DTOLiquidacaoConta(
-        idConta: widget.idConta,
-        idContaBancaria: _contaBancariaId!,
-        valor: valor,
-      );
-
-      await widget.viewModel.contasWS.liquidar(dto);
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Conta liquidada com sucesso!'),
-            backgroundColor: Colors.green,
-          ),
-        );
-        Navigator.pop(context);
-        widget.onSuccess();
-      }
-    } catch (e) {
-      setState(() {
-        _errorMessage = 'Erro ao liquidar conta: $e';
-        _isLoading = false;
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _valorPagoController.dispose();
-    super.dispose();
-  }
+  final DTOInscricao inscricao;
+  final DTOInscricaoListagem listagem;
+  final List<Widget> acoes;
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Liquidar Conta'),
-      content: SizedBox(
-        width: 400,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Informe o valor pago e a conta bancária para a liquidação.'),
-              const SizedBox(height: 16),
-              
-              // Campo de Valor Pago
-              TextField(
-                controller: _valorPagoController,
-                enabled: !_isLoading,
-                decoration: const InputDecoration(
-                  labelText: 'Valor Pago',
-                  hintText: '0,00',
-                  border: OutlineInputBorder(),
-                  prefixText: 'R\$ ',
-                ),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    final cs = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final situacao = inscricao.situacao ?? listagem.situacao;
+    final adulto = inscricao.tipo == EnumTipoInscricao.adulto;
+
+    Widget chip(String label) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2, vertical: 2),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+            border: Border.all(color: cs.outlineVariant),
+          ),
+          child: Text(label, style: text.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpacing.s3,
+      children: [
+        Row(
+          spacing: AppSpacing.s3,
+          children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundColor: AppPalette.brand100,
+              child: Text(
+                Fmt.iniciais(inscricao.pessoa.nome),
+                style: text.titleSmall?.copyWith(color: AppPalette.brand700, fontWeight: FontWeight.w700),
               ),
-              const SizedBox(height: 16),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppSpacing.s1,
+                children: [
+                  Semantics(header: true, child: SelectableText(inscricao.pessoa.nome, style: text.titleLarge)),
+                  Wrap(
+                    spacing: AppSpacing.s2,
+                    runSpacing: AppSpacing.s1,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      StatusBadge(
+                        label: Fmt.situacaoInscricao(situacao),
+                        style: StatusColors.of(context).inscricao(situacao),
+                        dense: true,
+                      ),
+                      chip(Fmt.tipoInscricao(inscricao.tipo)),
+                      if (adulto && inscricao.tipoParticipante != null) chip(Fmt.tipoParticipante(inscricao.tipoParticipante)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        Wrap(spacing: AppSpacing.s2, runSpacing: AppSpacing.s2, children: acoes),
+      ],
+    );
+  }
+}
 
-              // Dropdown de Conta Bancária
-              if (_isLoadingContas)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8.0),
-                  child: CircularProgressIndicator(),
-                )
-              else if (_errorMessage != null && _contas.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8.0),
-                  child: Text(
-                    _errorMessage!,
-                    style: const TextStyle(color: Colors.red),
-                  ),
-                )
-              else
-                DropdownButtonFormField<int>(
-                  value: _contaBancariaId,
-                  disabledHint: _isLoading ? const Text('Carregando...') : null,
-                  decoration: const InputDecoration(
-                    labelText: 'Conta Bancária',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: _contas.map((conta) {
-                    return DropdownMenuItem<int>(
-                      value: conta.id,
-                      child: Text(conta.nomeConta),
-                    );
-                  }).toList(),
-                  onChanged: _isLoading ? null : (value) {
-                    setState(() {
-                      _contaBancariaId = value;
-                    });
-                  },
-                ),
+class _LinhaResponsavel extends StatelessWidget {
+  const _LinhaResponsavel({required this.rotulo, required this.r, required this.onTap});
 
-              // Mensagem de erro
-              if (_errorMessage != null && _isLoading)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12.0),
-                  child: Text(
-                    _errorMessage!,
-                    style: const TextStyle(color: Colors.red, fontSize: 12),
-                  ),
+  final String rotulo;
+  final DTOResponsavel r;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.s2, horizontal: AppSpacing.s1),
+          child: Row(
+            spacing: AppSpacing.s3,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(rotulo, style: text.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+                    Text(r.nome ?? '—', style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                    Text('CPF ${Fmt.cpf(r.cpf)}', style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                  ],
                 ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
             ],
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _isLoading ? null : () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        ElevatedButton(
-          onPressed: _isLoading || _isLoadingContas ? null : _liquidarConta,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.green,
-            foregroundColor: Colors.white,
-          ),
-          child: _isLoading
-              ? const SizedBox(
-                  height: 20,
-                  width: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+    );
+  }
+}
+
+class _SecaoPedido extends StatelessWidget {
+  const _SecaoPedido({required this.pedido, required this.idAtual, required this.viewModel});
+
+  final DTOPedido pedido;
+  final int? idAtual;
+  final InscricoesListagemViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final p = pedido.pagador;
+    final debito = pedido.tipo == EnumTipoPedido.debito;
+
+    return SectionCard(
+      icon: Icons.receipt_long_outlined,
+      title: 'Pedido #${pedido.id}',
+      trailing: StatusBadge(
+        label: Fmt.tipoPedido(pedido.tipo),
+        style: debito ? StatusColors.of(context).neutral : StatusColors.of(context).purple,
+        dense: true,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.s4,
+        children: [
+          InfoGrid([
+            if (debito) InfoPair('Forma de pagamento', pedido.formaPagamento?.nome ?? '—'),
+            InfoPair('Valor do pedido', debito ? Fmt.moeda(pedido.valor) : Fmt.tipoPedido(pedido.tipo)),
+            InfoPair('Pagador', p.nome, fullWidth: true),
+            InfoPair('CPF', Fmt.cpf(p.cpf)),
+            InfoPair('Celular', Fmt.celular(p.celular)),
+            InfoPair('E-mail', p.email.isEmpty ? '—' : p.email, fullWidth: true),
+          ]),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Inscrições neste pedido (${pedido.inscricoes.length})', style: text.labelLarge),
+              const SizedBox(height: AppSpacing.s1),
+              for (final i in pedido.inscricoes)
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    onTap: i.id == idAtual ? null : () => viewModel.selecionar(i),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: AppSpacing.s2, horizontal: AppSpacing.s1),
+                      child: Row(
+                        spacing: AppSpacing.s3,
+                        children: [
+                          CircleAvatar(
+                            radius: 14,
+                            backgroundColor: cs.surfaceContainerHigh,
+                            child: Text(Fmt.iniciais(i.nome), style: text.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+                          ),
+                          Expanded(
+                            child: Text.rich(
+                              TextSpan(children: [
+                                TextSpan(text: i.nome, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                TextSpan(
+                                  text: ' · ${Fmt.tipoInscricao(i.tipo)}${i.id == idAtual ? ' · esta inscrição' : ''}',
+                                  style: TextStyle(color: cs.onSurfaceVariant),
+                                ),
+                              ]),
+                              style: text.bodyMedium,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (i.id != idAtual) Icon(Icons.chevron_right_rounded, size: 20, color: cs.onSurfaceVariant),
+                        ],
+                      ),
+                    ),
                   ),
-                )
-              : const Text('Liquidar'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DetalheSkeleton extends StatelessWidget {
+  const _DetalheSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return SkeletonPulse(
+      label: 'Carregando os detalhes da inscrição',
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.s5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpacing.s3,
+          children: [
+            const Row(
+              spacing: AppSpacing.s3,
+              children: [
+                SkeletonBox(width: 48, height: 48, radius: 24),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: AppSpacing.s2,
+                    children: [SkeletonBox(width: 220, height: 20), SkeletonBox(width: 140, height: 14)],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.s2),
+            for (var i = 0; i < 3; i++) const SkeletonBox(width: double.infinity, height: 140, radius: AppRadius.lg),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

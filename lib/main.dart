@@ -11,8 +11,7 @@ import 'package:eventoweb_secretaria_front/data/repositories/security/auth_repos
 import 'package:eventoweb_secretaria_front/data/repositories/version_app_repository.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/ws_client.dart';
 import 'package:eventoweb_secretaria_front/domain/auth_controller.dart';
-import 'package:eventoweb_secretaria_front/ui/core/themes/theme_back_button.dart';
-import 'package:eventoweb_secretaria_front/ui/core/themes/theme_button_menu.dart';
+import 'package:eventoweb_secretaria_front/ui/core/themes/app_theme.dart';
 import 'package:eventoweb_secretaria_front/ui/event_shell/view_model/event_shell_viewmodel.dart';
 import 'package:eventoweb_secretaria_front/ui/home/view_model/home_viewmodel.dart';
 import 'package:eventoweb_secretaria_front/ui/inscricoes/listagem/view_model/inscricoes_listagem_viewmodel.dart';
@@ -22,6 +21,7 @@ import 'package:eventoweb_secretaria_front/routing/router.dart';
 import 'package:eventoweb_secretaria_front/ui/shell/view_model/shell_viewmodel.dart';
 import 'package:eventoweb_secretaria_front/ui/usuarios/listagem/view_model/usuarios_listagem_viewmodel.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_web_plugins/flutter_web_plugins.dart';
@@ -93,10 +93,6 @@ class SecretariaApp extends StatelessWidget {
   // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    var colorScheme = ColorScheme.fromSeed(
-      seedColor: Colors.orange,
-    ).copyWith(surface: Colors.white);
-
     var generateRouter = GenerationRouter(context.read());
 
     return MaterialApp.router(
@@ -105,44 +101,11 @@ class SecretariaApp extends StatelessWidget {
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate
+        GlobalWidgetsLocalizations.delegate,
+        FlutterQuillLocalizations.delegate,
       ],
       supportedLocales: const [Locale('pt', 'BR')],
-      theme: ThemeData(
-        colorScheme: colorScheme,
-        appBarTheme: AppBarTheme(
-          backgroundColor: colorScheme.primary,
-          foregroundColor: Colors.white,
-        ),
-        cardTheme: CardThemeData(color: Colors.white),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: colorScheme.primary,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8.0),
-            ),
-            padding: const EdgeInsets.symmetric(
-              vertical: 16.0,
-              horizontal: 24.0,
-            ),
-          ),
-        ),
-        popupMenuTheme: PopupMenuThemeData(color: colorScheme.surface),
-        drawerTheme: DrawerThemeData(backgroundColor: colorScheme.surface),
-        useMaterial3: true,
-        extensions: [
-          ThemeButtonMenu(
-            foregroundColor: colorScheme.shadow,
-            backgroundColor: colorScheme.surface,
-            borderColor: colorScheme.primary,
-          ),
-          ThemeBackButton(
-            backgroundColor: Color(0xFF337ab7),
-            foregroundColor: Colors.white,
-          ),
-        ],
-      ),
+      theme: AppTheme.light(),
       routerConfig: generateRouter.generate(),
     );
   }

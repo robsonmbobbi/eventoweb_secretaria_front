@@ -1,6 +1,8 @@
 import 'package:eventoweb_secretaria_front/routing/routes.dart';
 import 'package:eventoweb_secretaria_front/domain/auth_controller.dart';
 import 'package:eventoweb_secretaria_front/ui/event_home/widgets/event_home_screen.dart';
+import 'package:eventoweb_secretaria_front/ui/eventos/cadastro/view_model/evento_cadastro_viewmodel.dart';
+import 'package:eventoweb_secretaria_front/ui/eventos/cadastro/widgets/evento_cadastro_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/home/widgets/home_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/inscricoes/listagem/widgets/inscricoes_listagem_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/pedidos/cadastro/view_model/pedido_cadastro_viewmodel.dart';
@@ -45,10 +47,23 @@ class GenerationRouter {
                 return HomeScreen(context.read());
               },
               routes: [
+                // Antes de /evento/:idEvento, para "novo" não ser lido como id.
+                GoRoute(
+                  path: "/evento/novo",
+                  builder: (context, state) {
+                    return EventoCadastroScreen(
+                      viewModel: EventoCadastroViewModel(
+                        eventsWS: context.read(),
+                        homeViewModel: context.read(),
+                        eventShellViewModel: context.read(),
+                      ),
+                    );
+                  },
+                ),
                 ShellRoute(
                   builder: (context, state, child) {
                     var idEvento = int.parse(state.pathParameters["idEvento"] ?? "-1");
-                    return EventShellScreen(context.read(), idEvento, child);
+                    return EventShellScreen(context.read(), idEvento, child, caminho: state.uri.path);
                   },
                   routes: [
                     GoRoute(
@@ -61,6 +76,21 @@ class GenerationRouter {
                       path: "/evento/:idEvento/inscricoes",
                       builder: (context, state) {
                         return InscricoesListagemScreen(viewModel: context.read());
+                      },
+                    ),
+                    GoRoute(
+                      path: "/evento/:idEvento/dados",
+                      builder: (context, state) {
+                        final idEvento = int.parse(state.pathParameters["idEvento"]!);
+                        return EventoCadastroScreen(
+                          key: ValueKey('evento-dados-$idEvento'),
+                          viewModel: EventoCadastroViewModel(
+                            eventsWS: context.read(),
+                            homeViewModel: context.read(),
+                            eventShellViewModel: context.read(),
+                            idEvento: idEvento,
+                          ),
+                        );
                       },
                     ),
                     GoRoute(

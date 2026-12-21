@@ -1,73 +1,111 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../utils/mensagem_erro.dart';
 import '../../../utils/result.dart';
-import '../../core/ui/message_panel_widget.dart';
+import '../../core/ui/empty_state.dart';
 import '../view_model/event_shell_viewmodel.dart';
+import 'event_header.dart';
 
 class EventShellScreen extends StatefulWidget {
   final EventShellViewModel viewModel;
   final int idEvento;
   final Widget child;
 
-  const EventShellScreen(this.viewModel, this.idEvento, this.child, {super.key});
+  /// Caminho da URL atual, para o rótulo da página na trilha e no título do mobile.
+  final String caminho;
+
+  const EventShellScreen(this.viewModel, this.idEvento, this.child, {required this.caminho, super.key});
 
   @override
-  State<StatefulWidget> createState()  => _EventShellStateScreen();
+  State<StatefulWidget> createState() => _EventShellStateScreen();
 }
 
 class _EventShellStateScreen extends State<EventShellScreen> {
-
   @override
   void initState() {
-
-    Future.microtask(() => widget.viewModel.atribuirEventoComando.execute(widget.idEvento));
-
     super.initState();
+    _carregar();
+  }
+
+  @override
+  void didUpdateWidget(covariant EventShellScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.idEvento != widget.idEvento) _carregar();
+  }
+
+  void _carregar() {
+    Future.microtask(() => widget.viewModel.atribuirEventoComando.execute(widget.idEvento));
+  }
+
+  /// Rótulo da página atual a partir da URL (para a trilha e o título no mobile).
+  String? _paginaAtual() {
+    final path = widget.caminho;
+    if (path.endsWith('/inscricoes')) return 'Inscrições';
+    if (path.endsWith('/pedidos/novo')) return 'Novo pedido';
+    if (path.endsWith('/dados')) return 'Dados do evento';
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(height: 15),
-        Row(
-          children: [
-            IconButton(
-              icon: Icon(Icons.arrow_back, size: 30),
-              onPressed: () => context.pop(),
-            ),
-            SizedBox(width: 15),
-            ListenableBuilder(
-              listenable: widget.viewModel.atribuirEventoComando,
-              builder: (ctx, child) {
-                if (widget.viewModel.atribuirEventoComando.error) {
-                  var errorCmd = widget.viewModel.atribuirEventoComando.result as ErrorCommand;
-                  widget.viewModel.atribuirEventoComando.clearResult();
+    final vm = widget.viewModel;
+    final pagina = _paginaAtual();
+    final homeEvento = '/evento/${widget.idEvento}';
 
-                  return MessagePanelWidget(
-                      message: 'Ocorreu um problema!!\n${errorCmd.error}',
-                      type: MessagePanelType.error
-                  );
-                }
+    return ListenableBuilder(
+      listenable: Listenable.merge([vm, vm.atribuirEventoComando]),
+      builder: (context, _) {
+        final comando = vm.atribuirEventoComando;
+        final evento = vm.eventoEscolhido?.id == widget.idEvento ? vm.eventoEscolhido : null;
+        // Antes do primeiro execute o comando ainda não está "running": trata como carregando.
+        final carregando = comando.running || (evento == null && !comando.error);
 
-                return Text(
-                  widget.viewModel.atribuirEventoComando.running ?
-                      "Carregando..." : widget.viewModel.eventoEscolhido?.nome ?? "Vazio",
-                  style: Theme.of(context).textTheme.headlineSmall,
-                );
-              },
-            ),
+        void voltar() => pagina == null ? context.go('/') : context.go(homeEvento);
+
+        final cabecalho = EventHeader(
+          evento: evento,
+          loading: carregando,
+          onVoltar: voltar,
+          trilha: [
+            Trilha('Eventos', () => context.go('/')),
+            Trilha(evento?.nome ?? 'Evento', pagina == null ? null : () => context.go(homeEvento)),
+            if (pagina != null) Trilha(pagina),
           ],
-        ),
-        SizedBox(height: 15),
-        Expanded(
-          child: widget.child,
-        )
-      ],
+        );
+
+        if (comando.error && evento == null) {
+          final erro = (comando.result as ErrorCommand).error;
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  EmptyState.error(
+                    title: 'Não foi possível carregar o evento',
+                    description: mensagemDeErro(erro),
+                    onAction: _carregar,
+                  ),
+                  TextButton.icon(
+                    onPressed: () => context.go('/'),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                    label: const Text('Voltar para eventos'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            cabecalho,
+            Expanded(child: evento == null ? const SizedBox.shrink() : widget.child),
+          ],
+        );
+      },
     );
   }
 }
-
-

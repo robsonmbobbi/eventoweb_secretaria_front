@@ -11,7 +11,6 @@ import 'package:eventoweb_secretaria_front/data/repositories/inscricoes/precos_i
 import 'package:eventoweb_secretaria_front/data/repositories/pedidos/pedidos_ws.dart';
 import 'package:eventoweb_secretaria_front/utils/command.dart';
 import 'package:eventoweb_secretaria_front/utils/result.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../event_shell/view_model/event_shell_viewmodel.dart';
 
@@ -228,8 +227,8 @@ class PedidoCadastroViewModel extends ChangeNotifier {
         valor: tipoPedidoSelecionado == EnumTipoPedido.debito ? valorTotal : 0.0,
         tipo: tipoPedidoSelecionado!,
         nomePagador: nomePagadorController.text,
-        cpfPagador: cpfPagadorController.text,
-        celularPagador: celularPagadorController.text,
+        cpfPagador: cpfPagadorController.text.replaceAll(RegExp(r'\D'), ''),
+        celularPagador: celularPagadorController.text.replaceAll(RegExp(r'\D'), ''),
         emailPagador: emailPagadorController.text,
         idFormaPagamento: formaSelecionada?.id,
         motivo: tipoPedidoSelecionado == EnumTipoPedido.debito ? null : motivoController.text,
@@ -244,6 +243,44 @@ class PedidoCadastroViewModel extends ChangeNotifier {
     } catch (e) {
       return Result.error(Exception(e));
     }
+  }
+
+  /// Inscrição de débito ainda sem preço (não encontrado ou não carregado).
+  bool semPreco(DTOInscricao inscricao) =>
+      tipoPedidoSelecionado == EnumTipoPedido.debito && precosInscricoes[inscricao.id] == null;
+
+  bool get algumaSemPreco => inscricoesNoPedido.any(semPreco);
+
+  void removerInscricao(DTOInscricao inscricao) {
+    inscricoesNoPedido.removeWhere((i) => i.id == inscricao.id);
+    precosInscricoes.remove(inscricao.id);
+    notifyListeners();
+  }
+
+  /// Troca o tipo do pedido. Débito volta para a primeira forma e recalcula os preços.
+  void escolherTipoPedido(EnumTipoPedido tipo) {
+    tipoPedidoSelecionado = tipo;
+    if (tipo == EnumTipoPedido.debito) {
+      formaSelecionada ??= formasPagamento.isNotEmpty ? formasPagamento.first : null;
+      final forma = formaSelecionada;
+      if (forma != null) {
+        numeroParcelasController.text = forma.nrParcelasMinima.toString();
+        selecionarFormaPagamento.execute(forma);
+      }
+    } else {
+      numeroParcelasController.clear();
+    }
+    notifyListeners();
+  }
+
+  /// Copia nome, CPF, celular e e-mail de uma inscrição para o pagador.
+  void copiarPagadorDe(DTOInscricao inscricao) {
+    final p = inscricao.pessoa;
+    nomePagadorController.text = p.nome;
+    cpfPagadorController.text = p.cpf;
+    celularPagadorController.text = p.celular;
+    emailPagadorController.text = p.email;
+    notifyListeners();
   }
 
   double obterValorInscricao(DTOInscricao inscricao) {

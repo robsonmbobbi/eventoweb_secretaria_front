@@ -14,9 +14,12 @@ class ThemeButtonMenu extends ThemeExtension<ThemeButtonMenu> {
     theme = ElevatedButton.styleFrom(
       backgroundColor: backgroundColor,
       foregroundColor: foregroundColor,
-      padding: EdgeInsets.all(13),
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      padding: const EdgeInsets.all(16),
       side: BorderSide(color: borderColor),
-      fixedSize: const Size(120, 118),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      fixedSize: const Size(140, 120),
     );
   }
 

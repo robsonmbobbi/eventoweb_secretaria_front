@@ -45,12 +45,18 @@ dependencies:
   intl: ^0.20.2
   web: ^1.1.0
   syncfusion_localizations: ^33.1.44
+  syncfusion_flutter_core: ^33.1.44
   syncfusion_flutter_datagrid: ^33.1.44
   syncfusion_flutter_datagrid_export: ^33.1.44
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
+  google_fonts: ^8.2.1
+  file_picker: ^11.0.3
+  flutter_quill: ^11.6.0
+  flutter_quill_delta_from_html: ^1.5.3
+  vsc_quill_delta_to_html: ^1.0.5
 
 dev_dependencies:
   flutter_test:

@@ -2,6 +2,13 @@ import 'package:eventoweb_secretaria_front/ui/core/ui/dados_pagamento_widget.dar
 import 'package:eventoweb_secretaria_front/ui/inscricoes/listagem/view_model/inscricoes_listagem_viewmodel.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../utils/mensagem_erro.dart';
+import '../../../../utils/result.dart';
+import '../../../core/themes/app_tokens.dart';
+import '../../../core/ui/app_dialog.dart';
+import '../../../core/ui/empty_state.dart';
+
+/// Consulta de uma cobrança no gateway: status, valor e Pix/link.
 class ConsultaRegistroIntegracaoDialog extends StatefulWidget {
   final InscricoesListagemViewModel viewModel;
   final int idRegistro;
@@ -13,78 +20,82 @@ class ConsultaRegistroIntegracaoDialog extends StatefulWidget {
   });
 
   @override
-  State<ConsultaRegistroIntegracaoDialog> createState() =>
-      _ConsultaRegistroIntegracaoDialogState();
+  State<ConsultaRegistroIntegracaoDialog> createState() => _ConsultaRegistroIntegracaoDialogState();
 }
 
-class _ConsultaRegistroIntegracaoDialogState
-    extends State<ConsultaRegistroIntegracaoDialog> {
-  late final Future<void> _consultarFuture;
+class _ConsultaRegistroIntegracaoDialogState extends State<ConsultaRegistroIntegracaoDialog> {
+  bool _carregando = true;
+  String? _erro;
 
   @override
   void initState() {
     super.initState();
-    _consultarFuture = widget.viewModel.consultarRegistroIntegracao
-        .execute(widget.idRegistro)
-        .then((_) {});
+    _consultar();
+  }
+
+  Future<void> _consultar() async {
+    setState(() {
+      _carregando = true;
+      _erro = null;
+    });
+    final cmd = widget.viewModel.consultarRegistroIntegracao;
+    await cmd.execute(widget.idRegistro);
+    if (!mounted) return;
+    final res = cmd.result;
+    cmd.clearResult();
+    setState(() {
+      _carregando = false;
+      _erro = res is ErrorCommand ? mensagemDeErro(res.error) : null;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Consulta de Registro de Integração'),
-      content: FutureBuilder<void>(
-        future: _consultarFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const SizedBox(
-              height: 100,
-              child: Center(child: CircularProgressIndicator()),
-            );
-          }
+    final consulta = widget.viewModel.consultaRegistroSelecionada;
 
-          if (snapshot.hasError) {
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline, color: Colors.red, size: 48),
-                const SizedBox(height: 16),
-                Text('Erro ao consultar registro',
-                    style: Theme.of(context).textTheme.bodyMedium),
-              ],
-            );
-          }
-
-          final consultaData =
-              widget.viewModel.consultaRegistroSelecionada;
-
-          if (consultaData == null) {
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.info_outline, color: Colors.orange, size: 48),
-                const SizedBox(height: 16),
-                Text('Nenhum dado encontrado',
-                    style: Theme.of(context).textTheme.bodyMedium),
-              ],
-            );
-          }
-
-          return DadosPagamentoWidget(
-            tipoTransacao: consultaData.tipoTransacao,
-            status: consultaData.status,
-            valor: consultaData.valor,
-            imagemQRCodePixBase64: consultaData.imagemQRCodePixBase64,
-            pixCopiaECola: consultaData.pixCopiaECola,
-            linkPagamento: consultaData.linkPagamento,
-          );
-        },
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Fechar'),
+    final Widget corpo;
+    if (_carregando) {
+      corpo = const Padding(
+        padding: EdgeInsets.symmetric(vertical: AppSpacing.s10),
+        child: Center(
+          child: Column(
+            spacing: AppSpacing.s3,
+            children: [CircularProgressIndicator(), Text('Consultando o gateway…')],
+          ),
         ),
+      );
+    } else if (_erro != null) {
+      corpo = EmptyState.error(title: 'Não foi possível consultar a cobrança', description: _erro, onAction: _consultar);
+    } else if (consulta == null) {
+      corpo = const EmptyState(
+        icon: Icons.search_off_rounded,
+        title: 'Nenhum dado encontrado',
+        description: 'O gateway não retornou informações para esta cobrança.',
+      );
+    } else {
+      corpo = DadosPagamentoWidget(
+        tipoTransacao: consulta.tipoTransacao,
+        status: consulta.status,
+        valor: consulta.valor,
+        imagemQRCodePixBase64: consulta.imagemQRCodePixBase64,
+        pixCopiaECola: consulta.pixCopiaECola,
+        linkPagamento: consulta.linkPagamento,
+      );
+    }
+
+    return AppDialog(
+      title: 'Consulta da cobrança ${widget.idRegistro}',
+      width: AppSizes.dialogWidthPayment,
+      fullscreenOnMobile: true,
+      body: corpo,
+      actions: [
+        if (!_carregando && _erro == null)
+          OutlinedButton.icon(
+            onPressed: _consultar,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('Consultar status'),
+          ),
+        FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar')),
       ],
     );
   }

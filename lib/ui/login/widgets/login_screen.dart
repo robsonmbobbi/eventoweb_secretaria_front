@@ -1,3 +1,4 @@
+import 'package:eventoweb_secretaria_front/ui/core/themes/app_tokens.dart';
 import 'package:eventoweb_secretaria_front/ui/login/view_model/login_viewmodel.dart';
 import 'package:eventoweb_secretaria_front/ui/login/widgets/login_widget_desktop.dart';
 import 'package:eventoweb_secretaria_front/ui/login/widgets/login_widget_mobile.dart';
@@ -14,8 +15,10 @@ class LoginScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
+        // O painel de marca só aparece no desktop; mobile e tablet usam o layout centralizado.
         child: ResponsiveLayout(
-          mobileBody: LoginWidgetMobile(_controller), 
+          breakpoint: AppBreakpoints.desktop,
+          mobileBody: LoginWidgetMobile(_controller),
           desktopBody: LoginWidgetDesktop(_controller)
         )
       )

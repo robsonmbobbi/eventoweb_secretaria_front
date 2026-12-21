@@ -12,7 +12,11 @@ class ThemeBackButton extends ThemeExtension<ThemeBackButton> {
     theme = ElevatedButton.styleFrom(
       backgroundColor: backgroundColor,
       foregroundColor: foregroundColor,
-      padding: EdgeInsets.all(13),
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      minimumSize: const Size(0, 40),
+      padding: const EdgeInsets.fromLTRB(8, 0, 14, 0),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     );
   }
 
