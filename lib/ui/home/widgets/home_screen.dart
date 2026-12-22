@@ -1,6 +1,7 @@
 import 'package:eventoweb_secretaria_front/data/models/events/dto_evento.dart';
 import 'package:eventoweb_secretaria_front/domain/situacao_evento.dart';
 import 'package:eventoweb_secretaria_front/ui/home/view_model/home_viewmodel.dart';
+import 'package:eventoweb_secretaria_front/ui/home/widgets/copiar_evento_dialog.dart';
 import 'package:eventoweb_secretaria_front/ui/home/widgets/event_card.dart';
 import 'package:eventoweb_secretaria_front/utils/result.dart';
 import 'package:flutter/material.dart';
@@ -126,6 +127,7 @@ class _HomeStateScreen extends State<HomeScreen> {
                   buscaController: _buscaController,
                   onBusca: (v) => setState(() => _busca = v),
                   onNovoEvento: _novoEvento,
+                  onCopiarEvento: comando.running || eventos.isEmpty ? null : _copiarEvento,
                 ),
               ),
             ),
@@ -171,6 +173,12 @@ class _HomeStateScreen extends State<HomeScreen> {
   }
 
   void _novoEvento() => context.go('/evento/novo');
+
+  Future<void> _copiarEvento() async {
+    final origem = await escolherEventoParaCopiar(context, widget.viewModel.eventos);
+    if (origem?.id == null || !mounted) return;
+    context.go('/evento/novo?copiarDe=${origem!.id}');
+  }
 }
 
 class _Cabecalho extends StatelessWidget {
@@ -180,6 +188,7 @@ class _Cabecalho extends StatelessWidget {
     required this.buscaController,
     required this.onBusca,
     required this.onNovoEvento,
+    required this.onCopiarEvento,
   });
 
   final AppBreakpoint breakpoint;
@@ -187,6 +196,9 @@ class _Cabecalho extends StatelessWidget {
   final TextEditingController buscaController;
   final ValueChanged<String> onBusca;
   final VoidCallback onNovoEvento;
+
+  /// Nulo enquanto não há eventos para copiar.
+  final VoidCallback? onCopiarEvento;
 
   @override
   Widget build(BuildContext context) {
@@ -249,7 +261,20 @@ class _Cabecalho extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.s3,
-        children: [titulo, busca],
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: titulo),
+              TextButton.icon(
+                onPressed: onCopiarEvento,
+                icon: const Icon(Icons.copy_rounded, size: 18),
+                label: const Text('Copiar evento'),
+              ),
+            ],
+          ),
+          busca,
+        ],
       );
     }
 
@@ -265,6 +290,12 @@ class _Cabecalho extends StatelessWidget {
           spacing: AppSpacing.s3,
           children: [
             SizedBox(width: 340, child: busca),
+            OutlinedButton.icon(
+              onPressed: onCopiarEvento,
+              style: OutlinedButton.styleFrom(minimumSize: Size(0, controlHeight)),
+              icon: const Icon(Icons.copy_rounded, size: 18),
+              label: const Text('Copiar evento'),
+            ),
             FilledButton.icon(
               onPressed: onNovoEvento,
               style: FilledButton.styleFrom(minimumSize: Size(0, controlHeight)),

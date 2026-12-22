@@ -8,12 +8,14 @@ import '../../../event_shell/view_model/event_shell_viewmodel.dart';
 import '../../../home/view_model/home_viewmodel.dart';
 
 /// Inclusão ([idEvento] nulo) e edição/exclusão de um evento.
+/// Na inclusão, [idEventoOrigem] indica cópia: a configuração desse evento é copiada para o novo.
 class EventoCadastroViewModel extends ChangeNotifier {
   EventoCadastroViewModel({
     required EventsWS eventsWS,
     required HomeViewModel homeViewModel,
     required EventShellViewModel eventShellViewModel,
     this.idEvento,
+    this.idEventoOrigem,
   })  : _eventsWS = eventsWS,
         _homeViewModel = homeViewModel,
         _eventShellViewModel = eventShellViewModel {
@@ -31,6 +33,16 @@ class EventoCadastroViewModel extends ChangeNotifier {
 
   bool get novo => idEvento == null;
 
+  /// Evento de origem quando o novo evento é uma cópia.
+  final int? idEventoOrigem;
+
+  bool get copia => novo && idEventoOrigem != null;
+
+  DTOEvento? _origem;
+
+  /// Evento de origem da cópia, depois de carregado.
+  DTOEvento? get origem => _origem;
+
   DTOEvento? _evento;
 
   /// Evento como está salvo no servidor (nulo num evento novo).
@@ -41,8 +53,13 @@ class EventoCadastroViewModel extends ChangeNotifier {
   late final Command0<void> excluirComando;
 
   Future<Result<DTOEvento?>> _carregar() async {
-    if (novo) return const Result.ok(null);
+    if (novo && !copia) return const Result.ok(null);
     try {
+      if (copia) {
+        _origem = await _eventsWS.obter(idEventoOrigem!);
+        notifyListeners();
+        return Result.ok(_origem);
+      }
       _evento = await _eventsWS.obter(idEvento!);
       notifyListeners();
       return Result.ok(_evento);
@@ -53,7 +70,11 @@ class EventoCadastroViewModel extends ChangeNotifier {
 
   Future<Result<DTOEvento>> _salvar(DTOEvento dados) async {
     try {
-      final salvo = novo ? await _eventsWS.incluir(dados) : await _eventsWS.atualizar(idEvento!, dados);
+      final salvo = copia
+          ? await _eventsWS.copiar(idEventoOrigem!, dados)
+          : novo
+              ? await _eventsWS.incluir(dados)
+              : await _eventsWS.atualizar(idEvento!, dados);
       _evento = salvo;
       notifyListeners();
 

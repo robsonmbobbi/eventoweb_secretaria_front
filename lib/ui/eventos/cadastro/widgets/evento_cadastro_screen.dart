@@ -71,7 +71,7 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
       });
     }
 
-    if (_vm.novo) {
+    if (_vm.novo && !_vm.copia) {
       _controllers[_Campo.idade]!.text = '13';
       _preenchido = true;
       _assinaturaInicial = _assinatura();
@@ -96,6 +96,10 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
 
   Future<void> _carregar() async {
     await _vm.carregarComando.execute();
+    if (_vm.copia) {
+      _preencherComOrigem();
+      return;
+    }
     final evento = _vm.evento;
     if (!mounted || evento == null) return;
     setState(() {
@@ -109,6 +113,19 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
       _regulamento.document = RegulamentoHtml.paraDocumento(evento.regulamento);
       _logo = _decodificar(evento.logotipo);
       _logoDescricao = _logo == null ? null : 'Logotipo atual · ${_tamanho(_logo!.length)}';
+      _preenchido = true;
+      _assinaturaInicial = _assinatura();
+    });
+  }
+
+  /// Cópia: traz da origem só o que não é exclusivo do evento (nome, períodos e logotipo ficam em branco).
+  void _preencherComOrigem() {
+    final origem = _vm.origem;
+    if (!mounted || origem == null) return;
+    setState(() {
+      _controllers[_Campo.idade]!.text = '${origem.idadeMinimaAdulto}';
+      _controllers[_Campo.contato]!.text = origem.contatoSecretaria ?? '';
+      _regulamento.document = RegulamentoHtml.paraDocumento(origem.regulamento);
       _preenchido = true;
       _assinaturaInicial = _assinatura();
     });
@@ -277,7 +294,12 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
     if (resultado is OkCommand<DTOEvento>) {
       final salvo = resultado.value;
       if (_vm.novo) {
-        mostrarSucesso(context, 'Evento “${salvo.nome}” criado');
+        mostrarSucesso(
+          context,
+          _vm.copia
+              ? 'Evento “${salvo.nome}” criado a partir de “${_vm.origem?.nome ?? ''}”'
+              : 'Evento “${salvo.nome}” criado',
+        );
         context.go('/evento/${salvo.id}');
       } else {
         setState(() => _assinaturaInicial = _assinatura());
@@ -309,7 +331,11 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
     final confirmado = await confirmar(
       context,
       titulo: 'Excluir o evento $nome?',
-      mensagem: const Text('O evento, o logotipo e o regulamento serão apagados. Essa ação não pode ser desfeita.'),
+      mensagem: const Text(
+        'Também serão apagados todos os dados do evento: preços, formas de pagamento, pedidos, '
+        'contas e transações financeiras, integrações, modelos de mensagem, atividades e quartos. '
+        'Essa ação não pode ser desfeita.',
+      ),
       confirmarLabel: 'Excluir evento',
       confirmarIcon: Icons.delete_outline_rounded,
       perigo: true,
@@ -323,7 +349,7 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
     if (resultado is ErrorCommand) {
       final mensagem = mensagemDeErro(resultado.error);
       if (mensagem.startsWith('Este evento não pode ser excluído')) {
-        await _mostrarExclusaoBloqueada(nome, mensagem);
+        await _mostrarExclusaoBloqueada(mensagem);
       } else {
         mostrarErro(context, mensagem);
       }
@@ -334,18 +360,8 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
     context.go('/');
   }
 
-  Future<void> _mostrarExclusaoBloqueada(String nome, String mensagem) {
-    // A API responde "…já tem dados cadastrados: 128 inscrição(ões), 3 preço(s) de inscrição."
-    final inicio = mensagem.indexOf(': ');
-    final itens = inicio < 0
-        ? <String>[]
-        : mensagem
-            .substring(inicio + 2)
-            .replaceAll(RegExp(r'\.$'), '')
-            .split(', ')
-            .where((s) => s.trim().isNotEmpty)
-            .toList();
-
+  Future<void> _mostrarExclusaoBloqueada(String mensagem) {
+    // A API responde "Este evento não pode ser excluído porque tem 128 inscrições cadastradas."
     return showDialog<void>(
       context: context,
       builder: (context) {
@@ -363,24 +379,7 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
                 children: [
                   Text('Este evento não pode ser excluído', style: text.titleLarge),
                   const SizedBox(height: AppSpacing.s2),
-                  if (itens.isEmpty)
-                    Text(mensagem, style: text.bodyMedium)
-                  else ...[
-                    Text.rich(
-                      TextSpan(children: [
-                        const TextSpan(text: 'O '),
-                        TextSpan(text: nome, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        const TextSpan(text: ' já tem dados cadastrados. Para excluí-lo, remova antes:'),
-                      ]),
-                      style: text.bodyMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.s2),
-                    for (final item in itens)
-                      Padding(
-                        padding: const EdgeInsets.only(left: AppSpacing.s2, top: 2),
-                        child: Text('•  $item', style: text.bodyMedium),
-                      ),
-                  ],
+                  Text(mensagem, style: text.bodyMedium),
                   const SizedBox(height: AppSpacing.s3),
                   Text(
                     'Se o evento não vai acontecer, mantenha-o: ele aparece como Encerrado depois da data final.',
@@ -446,7 +445,16 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_vm.novo) _CabecalhoNovo(onVoltar: _cancelar),
+            if (_vm.novo)
+              _CabecalhoNovo(
+                onVoltar: _cancelar,
+                titulo: _vm.copia ? 'Copiar evento' : 'Novo evento',
+                subtitulo: _vm.copia
+                    ? 'Copiando de “${_vm.origem?.nome ?? '…'}”. Também serão copiados formas de pagamento, '
+                          'contas bancárias, integração financeira e modelos de mensagem.'
+                    : 'Depois de salvar, você vai para a página do evento.',
+                subtituloNoMobile: _vm.copia,
+              ),
             Expanded(child: corpo),
             if (_preenchido && _erroSalvar != null)
               MessagePanelWidget(
@@ -670,9 +678,19 @@ class _TituloGrupo extends StatelessWidget {
 
 /// Cabeçalho da página Novo evento (fora do EventShellScreen).
 class _CabecalhoNovo extends StatelessWidget {
-  const _CabecalhoNovo({required this.onVoltar});
+  const _CabecalhoNovo({
+    required this.onVoltar,
+    required this.titulo,
+    required this.subtitulo,
+    this.subtituloNoMobile = false,
+  });
 
   final VoidCallback onVoltar;
+  final String titulo;
+  final String subtitulo;
+
+  /// No mobile o subtítulo só aparece quando traz informação essencial (ex.: origem da cópia).
+  final bool subtituloNoMobile;
 
   @override
   Widget build(BuildContext context) {
@@ -697,7 +715,20 @@ class _CabecalhoNovo extends StatelessWidget {
               iconSize: 24,
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             ),
-            Expanded(child: Semantics(header: true, child: Text('Novo evento', style: text.titleMedium?.copyWith(fontSize: 18)))),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Semantics(header: true, child: Text(titulo, style: text.titleMedium?.copyWith(fontSize: 18))),
+                  if (subtituloNoMobile)
+                    Padding(
+                      padding: const EdgeInsets.only(right: AppSpacing.s3),
+                      child: Text(subtitulo, style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                    ),
+                ],
+              ),
+            ),
           ],
         ),
       );
@@ -724,7 +755,7 @@ class _CabecalhoNovo extends StatelessWidget {
                   child: Text('Eventos', style: text.bodySmall?.copyWith(color: AppPalette.brand700)),
                 ),
                 Icon(Icons.chevron_right_rounded, size: 16, color: cs.onSurfaceVariant),
-                Text('Novo evento', style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                Text(titulo, style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
               ],
             ),
           ),
@@ -740,16 +771,16 @@ class _CabecalhoNovo extends StatelessWidget {
                 label: const Text('Voltar'),
               ),
               Container(width: 1, height: 32, color: cs.outlineVariant),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: AppSpacing.s1,
-                children: [
-                  Semantics(header: true, child: Text('Novo evento', style: text.headlineSmall?.copyWith(fontSize: 22))),
-                  Text(
-                    'Depois de salvar, você vai para a página do evento.',
-                    style: text.bodySmall?.copyWith(fontSize: 13, color: cs.onSurfaceVariant),
-                  ),
-                ],
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: AppSpacing.s1,
+                  children: [
+                    Semantics(header: true, child: Text(titulo, style: text.headlineSmall?.copyWith(fontSize: 22))),
+                    Text(subtitulo, style: text.bodySmall?.copyWith(fontSize: 13, color: cs.onSurfaceVariant)),
+                  ],
+                ),
               ),
             ],
           ),
@@ -969,7 +1000,7 @@ class _ZonaPerigo extends StatelessWidget {
               children: [
                 Semantics(header: true, child: Text('Excluir evento', style: text.titleMedium?.copyWith(color: cs.error))),
                 Text(
-                  'Só é possível excluir um evento sem inscrições, pedidos, preços, atividades ou quartos cadastrados. A exclusão não pode ser desfeita.',
+                  'Só é possível excluir um evento sem inscrições. Os demais dados do evento são apagados junto. A exclusão não pode ser desfeita.',
                   style: text.bodySmall?.copyWith(fontSize: 13, color: cs.onSurfaceVariant),
                 ),
               ],

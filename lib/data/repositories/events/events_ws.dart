@@ -38,6 +38,14 @@ class EventsWS {
     return DTOEvento.fromJson(dataResponse);
   }
 
+  /// Cria um evento copiando a configuração de [idOrigem] (formas de pagamento, contas bancárias,
+  /// integração financeira e modelos de mensagem). Nome, períodos e logotipo vêm de [evento].
+  Future<DTOEvento> copiar(int idOrigem, DTOEvento evento) async {
+    await _autenticar();
+    var dataResponse = await _httpClient.post(path: "/eventos/copiar/$idOrigem", data: evento.toJson());
+    return DTOEvento.fromJson(dataResponse);
+  }
+
   Future<DTOEvento> atualizar(int id, DTOEvento evento) async {
     await _autenticar();
     var dataResponse = await _httpClient.put(path: "/eventos/atualizar/$id", data: evento.toJson());

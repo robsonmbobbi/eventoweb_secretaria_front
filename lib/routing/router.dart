@@ -51,11 +51,15 @@ class GenerationRouter {
                 GoRoute(
                   path: "/evento/novo",
                   builder: (context, state) {
+                    // ?copiarDe=<id>: novo evento a partir da configuração de outro.
+                    final copiarDe = int.tryParse(state.uri.queryParameters["copiarDe"] ?? "");
                     return EventoCadastroScreen(
+                      key: ValueKey('evento-novo-$copiarDe'),
                       viewModel: EventoCadastroViewModel(
                         eventsWS: context.read(),
                         homeViewModel: context.read(),
                         eventShellViewModel: context.read(),
+                        idEventoOrigem: copiarDe,
                       ),
                     );
                   },
