@@ -8,6 +8,11 @@ import 'package:eventoweb_secretaria_front/ui/inscricoes/listagem/widgets/inscri
 import 'package:eventoweb_secretaria_front/ui/pedidos/cadastro/view_model/pedido_cadastro_viewmodel.dart';
 import 'package:eventoweb_secretaria_front/ui/pedidos/cadastro/widgets/pedido_cadastro_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/shell/widgets/shell_screen.dart';
+import 'package:eventoweb_secretaria_front/data/models/financeiro/enum_tipo_transacao.dart';
+import 'package:eventoweb_secretaria_front/ui/financeiro/cadastros/widgets/cadastros_financeiros_screen.dart';
+import 'package:eventoweb_secretaria_front/ui/financeiro/contas/widgets/contas_financeiras_screen.dart';
+import 'package:eventoweb_secretaria_front/ui/financeiro/movimentacao/widgets/movimentacao_screen.dart';
+import 'package:eventoweb_secretaria_front/ui/financeiro/painel/widgets/painel_financeiro_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/login/widgets/login_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -95,6 +100,47 @@ class GenerationRouter {
                             idEvento: idEvento,
                           ),
                         );
+                      },
+                    ),
+                    GoRoute(
+                      path: "/evento/:idEvento/financeiro",
+                      builder: (context, state) {
+                        final idEvento = int.parse(state.pathParameters["idEvento"]!);
+                        return PainelFinanceiroScreen(key: ValueKey('fin-painel-$idEvento'), idEvento: idEvento);
+                      },
+                    ),
+                    GoRoute(
+                      path: "/evento/:idEvento/financeiro/contas",
+                      builder: (context, state) {
+                        final idEvento = int.parse(state.pathParameters["idEvento"]!);
+                        // ?tipo=0|1 (receber/pagar) e ?conta=<id> abrem uma conta direto.
+                        final tipo = int.tryParse(state.uri.queryParameters["tipo"] ?? "");
+                        final idConta = int.tryParse(state.uri.queryParameters["conta"] ?? "");
+                        return ContasFinanceirasScreen(
+                          key: ValueKey('fin-contas-$idEvento-${state.uri.query}'),
+                          idEvento: idEvento,
+                          tipo: tipo == null || tipo < 0 || tipo > 1 ? null : EnumTipoTransacao.values[tipo],
+                          idConta: idConta,
+                        );
+                      },
+                    ),
+                    GoRoute(
+                      path: "/evento/:idEvento/financeiro/movimentacao",
+                      builder: (context, state) {
+                        final idEvento = int.parse(state.pathParameters["idEvento"]!);
+                        final idConta = int.tryParse(state.uri.queryParameters["conta"] ?? "");
+                        return MovimentacaoScreen(
+                          key: ValueKey('fin-mov-$idEvento-${state.uri.query}'),
+                          idEvento: idEvento,
+                          idConta: idConta,
+                        );
+                      },
+                    ),
+                    GoRoute(
+                      path: "/evento/:idEvento/financeiro/cadastros",
+                      builder: (context, state) {
+                        final idEvento = int.parse(state.pathParameters["idEvento"]!);
+                        return CadastrosFinanceirosScreen(key: ValueKey('fin-cad-$idEvento'), idEvento: idEvento);
                       },
                     ),
                     GoRoute(

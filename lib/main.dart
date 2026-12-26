@@ -1,3 +1,4 @@
+import 'package:eventoweb_secretaria_front/data/repositories/financeiro/integracoes_financeiras_ws.dart';
 import 'dart:convert';
 
 import 'package:eventoweb_secretaria_front/data/repositories/events/events_ws.dart';
@@ -52,6 +53,7 @@ void main() async {
         Provider(create: (context) => FormasPagamentoWS(context.read(), context.read())),
         Provider(create: (context) => ContasWS(context.read(), context.read())),
         Provider(create: (context) => ContasBancariasWS(context.read(), context.read())),
+        Provider(create: (context) => IntegracoesFinanceirasWS(context.read(), context.read())),
         ChangeNotifierProvider(
           create: (context) => AuthController(context.read(), context.read()),
         ),

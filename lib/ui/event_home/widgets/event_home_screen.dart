@@ -51,8 +51,9 @@ class EventHomeScreen extends StatelessWidget {
       ShortcutTile(
         icon: Icons.account_balance_wallet_outlined,
         label: 'Financeiro',
-        description: 'Contas, cobranças e liquidações',
+        description: 'Contas, movimentação e cadastros',
         compact: mobile,
+        onTap: id == null ? null : () => context.go('/evento/$id/financeiro'),
       ),
       ShortcutTile(
         icon: Icons.bar_chart_rounded,

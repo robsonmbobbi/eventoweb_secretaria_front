@@ -44,6 +44,7 @@ class _EventShellStateScreen extends State<EventShellScreen> {
     if (path.endsWith('/inscricoes')) return 'Inscrições';
     if (path.endsWith('/pedidos/novo')) return 'Novo pedido';
     if (path.endsWith('/dados')) return 'Dados do evento';
+    if (path.contains('/financeiro')) return 'Financeiro';
     return null;
   }
 

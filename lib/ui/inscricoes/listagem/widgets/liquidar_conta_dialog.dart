@@ -50,7 +50,7 @@ class _LiquidarContaDialogState extends State<LiquidarContaDialog> {
       _erroContas = null;
     });
     try {
-      final contas = await widget.viewModel.contasBancariasWS.listar();
+      final contas = await widget.viewModel.contasBancariasWS.listar(widget.viewModel.eventViewModel.eventoEscolhido!.id!);
       if (!mounted) return;
       setState(() {
         _contas = contas;
