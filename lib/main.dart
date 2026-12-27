@@ -6,6 +6,8 @@ import 'package:eventoweb_secretaria_front/data/repositories/financeiro/contas_w
 import 'package:eventoweb_secretaria_front/data/repositories/financeiro/contas_bancarias_ws.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/financeiro/formas_pagamento_ws.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/inscricoes/precos_inscricao_ws.dart';
+import 'package:eventoweb_secretaria_front/data/repositories/notificacoes/mensagens_notificacao_ws.dart';
+import 'package:eventoweb_secretaria_front/data/repositories/notificacoes/modelos_mensagem_ws.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/pedidos/pedidos_ws.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/registros_integracao/registros_integracao_ws.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/security/auth_repository.dart';
@@ -54,6 +56,8 @@ void main() async {
         Provider(create: (context) => ContasWS(context.read(), context.read())),
         Provider(create: (context) => ContasBancariasWS(context.read(), context.read())),
         Provider(create: (context) => IntegracoesFinanceirasWS(context.read(), context.read())),
+        Provider(create: (context) => ModelosMensagemWS(context.read(), context.read())),
+        Provider(create: (context) => MensagensNotificacaoWS(context.read(), context.read())),
         ChangeNotifierProvider(
           create: (context) => AuthController(context.read(), context.read()),
         ),

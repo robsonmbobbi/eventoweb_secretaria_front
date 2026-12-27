@@ -3,10 +3,10 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_quill_delta_from_html/flutter_quill_delta_from_html.dart';
 import 'package:vsc_quill_delta_to_html/vsc_quill_delta_to_html.dart';
 
-import '../../../core/themes/app_tokens.dart';
+import '../themes/app_tokens.dart';
 
-/// Conversão entre o HTML gravado no evento e o documento do editor.
-abstract final class RegulamentoHtml {
+/// Conversão entre o HTML gravado (regulamento do evento, corpo de e-mail) e o documento do editor.
+abstract final class ConversorHtml {
   static final _temTag = RegExp(r'<[a-zA-Z][^>]*>');
   static final _paragrafoVazioNoFim = RegExp(r'(<p><br/?></p>)+$');
 
@@ -57,18 +57,37 @@ abstract final class RegulamentoHtml {
   }
 }
 
-/// Editor visual (WYSIWYG) do regulamento: barra de formatação + área de edição.
-class RegulamentoEditor extends StatefulWidget {
-  const RegulamentoEditor({super.key, required this.controller, this.mobile = false});
+/// Editor visual (WYSIWYG) de HTML: barra de formatação + área de edição.
+/// Usado no regulamento do evento e no corpo dos modelos de e-mail.
+class EditorHtml extends StatefulWidget {
+  const EditorHtml({
+    super.key,
+    required this.controller,
+    this.mobile = false,
+    this.rotulo = 'Regulamento',
+    this.dica = 'Escreva as regras do evento: prazos, cancelamento, o que levar…',
+    this.ajuda = 'Aparece para quem se inscreve pelo site, antes da confirmação, com a formatação que você aplicar aqui.',
+    this.acoesExtras = const [],
+  });
 
   final QuillController controller;
   final bool mobile;
+  final String rotulo;
+
+  /// Texto mostrado com o editor vazio.
+  final String dica;
+
+  /// Texto de apoio abaixo do editor; nulo para não mostrar.
+  final String? ajuda;
+
+  /// Botões a mais, numa linha acima da barra de formatação (ex.: "Inserir variável").
+  final List<Widget> acoesExtras;
 
   @override
-  State<RegulamentoEditor> createState() => _RegulamentoEditorState();
+  State<EditorHtml> createState() => _EditorHtmlState();
 }
 
-class _RegulamentoEditorState extends State<RegulamentoEditor> {
+class _EditorHtmlState extends State<EditorHtml> {
   final _foco = FocusNode();
   final _rolagem = ScrollController();
 
@@ -96,7 +115,7 @@ class _RegulamentoEditorState extends State<RegulamentoEditor> {
       spacing: 6,
       children: [
         Text(
-          'Regulamento',
+          widget.rotulo,
           style: text.bodySmall?.copyWith(
             fontWeight: FontWeight.w500,
             color: focado ? AppPalette.brand700 : cs.onSurfaceVariant,
@@ -115,6 +134,12 @@ class _RegulamentoEditorState extends State<RegulamentoEditor> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (widget.acoesExtras.isNotEmpty)
+                Container(
+                  color: cs.surfaceContainerLow,
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.s2, AppSpacing.s1, AppSpacing.s2, 0),
+                  child: Wrap(spacing: AppSpacing.s2, runSpacing: AppSpacing.s1, children: widget.acoesExtras),
+                ),
               Container(
                 color: cs.surfaceContainerLow,
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s1, vertical: 2),
@@ -156,7 +181,7 @@ class _RegulamentoEditorState extends State<RegulamentoEditor> {
                 focusNode: _foco,
                 scrollController: _rolagem,
                 config: QuillEditorConfig(
-                  placeholder: 'Escreva as regras do evento: prazos, cancelamento, o que levar…',
+                  placeholder: widget.dica,
                   padding: const EdgeInsets.fromLTRB(AppSpacing.s3, AppSpacing.s3, AppSpacing.s3, AppSpacing.s4),
                   minHeight: widget.mobile ? 180 : 240,
                   maxHeight: widget.mobile ? 360 : 480,
@@ -165,11 +190,64 @@ class _RegulamentoEditorState extends State<RegulamentoEditor> {
             ],
           ),
         ),
-        Text(
-          'Aparece para quem se inscreve pelo site, antes da confirmação, com a formatação que você aplicar aqui.',
-          style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-        ),
+        if (widget.ajuda != null)
+          Text(widget.ajuda!, style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
       ],
+    );
+  }
+}
+
+/// Mostra um HTML (gerado pelo [EditorHtml]) só para leitura, com a mesma formatação.
+class VisualizadorHtml extends StatefulWidget {
+  const VisualizadorHtml({super.key, required this.html, this.padding = const EdgeInsets.all(AppSpacing.s4)});
+
+  final String html;
+  final EdgeInsets padding;
+
+  @override
+  State<VisualizadorHtml> createState() => _VisualizadorHtmlState();
+}
+
+class _VisualizadorHtmlState extends State<VisualizadorHtml> {
+  late QuillController _controller = _criar();
+  final _foco = FocusNode(canRequestFocus: false);
+  final _rolagem = ScrollController();
+
+  QuillController _criar() => QuillController(
+        document: ConversorHtml.paraDocumento(widget.html),
+        selection: const TextSelection.collapsed(offset: 0),
+        readOnly: true,
+      );
+
+  @override
+  void didUpdateWidget(covariant VisualizadorHtml oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.html != widget.html) {
+      _controller.dispose();
+      _controller = _criar();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _foco.dispose();
+    _rolagem.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return QuillEditor(
+      controller: _controller,
+      focusNode: _foco,
+      scrollController: _rolagem,
+      config: QuillEditorConfig(
+        scrollable: false,
+        showCursor: false,
+        enableInteractiveSelection: true,
+        padding: widget.padding,
+      ),
     );
   }
 }

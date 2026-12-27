@@ -17,7 +17,7 @@ import '../../../core/ui/message_panel_widget.dart';
 import '../../../core/ui/section_card.dart';
 import '../../../core/ui/skeleton.dart';
 import '../view_model/evento_cadastro_viewmodel.dart';
-import 'regulamento_editor.dart';
+import '../../../core/ui/editor_html.dart';
 
 /// Tamanho máximo do logotipo (o servidor aplica o mesmo limite).
 const _tamanhoMaximoLogotipo = 1024 * 1024;
@@ -110,7 +110,7 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
       _controllers[_Campo.inicioRealizacao]!.text = Fmt.data(evento.dataInicialRealizacao);
       _controllers[_Campo.fimRealizacao]!.text = Fmt.data(evento.dataFinalRealizacao);
       _controllers[_Campo.contato]!.text = evento.contatoSecretaria ?? '';
-      _regulamento.document = RegulamentoHtml.paraDocumento(evento.regulamento);
+      _regulamento.document = ConversorHtml.paraDocumento(evento.regulamento);
       _logo = _decodificar(evento.logotipo);
       _logoDescricao = _logo == null ? null : 'Logotipo atual · ${_tamanho(_logo!.length)}';
       _preenchido = true;
@@ -125,7 +125,7 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
     setState(() {
       _controllers[_Campo.idade]!.text = '${origem.idadeMinimaAdulto}';
       _controllers[_Campo.contato]!.text = origem.contatoSecretaria ?? '';
-      _regulamento.document = RegulamentoHtml.paraDocumento(origem.regulamento);
+      _regulamento.document = ConversorHtml.paraDocumento(origem.regulamento);
       _preenchido = true;
       _assinaturaInicial = _assinatura();
     });
@@ -148,7 +148,7 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
   /// Resumo do formulário para saber se há alterações não salvas.
   String _assinatura() => [
         for (final c in _Campo.values) _texto(c),
-        RegulamentoHtml.deDocumento(_regulamento.document) ?? '',
+        ConversorHtml.deDocumento(_regulamento.document) ?? '',
         _logo == null ? '' : '${_logo!.length}:${_logo!.take(64).join(',')}',
       ].join('\u0001');
 
@@ -272,7 +272,7 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
       return;
     }
 
-    final regulamento = RegulamentoHtml.deDocumento(_regulamento.document);
+    final regulamento = ConversorHtml.deDocumento(_regulamento.document);
     final contato = _texto(_Campo.contato);
     final dados = DTOEvento(
       id: _vm.idEvento,
@@ -561,7 +561,7 @@ class _EventoCadastroScreenState extends State<EventoCadastroScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: AppSpacing.s4,
             children: [
-              RegulamentoEditor(controller: _regulamento, mobile: mobile),
+              EditorHtml(controller: _regulamento, mobile: mobile),
               _campoTexto(
                 _Campo.contato,
                 'Contato da secretaria',

@@ -13,6 +13,10 @@ import 'package:eventoweb_secretaria_front/ui/financeiro/cadastros/widgets/cadas
 import 'package:eventoweb_secretaria_front/ui/financeiro/contas/widgets/contas_financeiras_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/financeiro/movimentacao/widgets/movimentacao_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/financeiro/painel/widgets/painel_financeiro_screen.dart';
+import 'package:eventoweb_secretaria_front/data/models/notificacoes/dto_notificacoes.dart';
+import 'package:eventoweb_secretaria_front/ui/notificacoes/mensagens/widgets/mensagens_notificacao_screen.dart';
+import 'package:eventoweb_secretaria_front/ui/notificacoes/modelos/widgets/modelo_email_screen.dart';
+import 'package:eventoweb_secretaria_front/ui/notificacoes/modelos/widgets/modelos_mensagem_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/login/widgets/login_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -141,6 +145,35 @@ class GenerationRouter {
                       builder: (context, state) {
                         final idEvento = int.parse(state.pathParameters["idEvento"]!);
                         return CadastrosFinanceirosScreen(key: ValueKey('fin-cad-$idEvento'), idEvento: idEvento);
+                      },
+                    ),
+                    GoRoute(
+                      path: "/evento/:idEvento/notificacoes",
+                      builder: (context, state) {
+                        final idEvento = int.parse(state.pathParameters["idEvento"]!);
+                        return MensagensNotificacaoScreen(key: ValueKey('notif-msg-$idEvento'), idEvento: idEvento);
+                      },
+                    ),
+                    GoRoute(
+                      path: "/evento/:idEvento/notificacoes/modelos",
+                      builder: (context, state) {
+                        final idEvento = int.parse(state.pathParameters["idEvento"]!);
+                        return ModelosMensagemScreen(key: ValueKey('notif-mod-$idEvento'), idEvento: idEvento);
+                      },
+                    ),
+                    GoRoute(
+                      path: "/evento/:idEvento/notificacoes/modelos/email/novo",
+                      builder: (context, state) {
+                        final idEvento = int.parse(state.pathParameters["idEvento"]!);
+                        // ?tipo=<EnumTipoNotificacao> já escolhe o momento do envio.
+                        final tipo = int.tryParse(state.uri.queryParameters["tipo"] ?? "");
+                        return ModeloEmailScreen(
+                          key: ValueKey('notif-email-novo-$idEvento-${state.uri.query}'),
+                          idEvento: idEvento,
+                          tipoInicial: tipo == null || tipo < 0 || tipo >= EnumTipoNotificacao.values.length
+                              ? null
+                              : EnumTipoNotificacao.values[tipo],
+                        );
                       },
                     ),
                     GoRoute(

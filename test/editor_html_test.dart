@@ -1,7 +1,7 @@
-import 'package:eventoweb_secretaria_front/ui/eventos/cadastro/widgets/regulamento_editor.dart';
+import 'package:eventoweb_secretaria_front/ui/core/ui/editor_html.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-String txt(String html) => RegulamentoHtml.paraDocumento(html).toPlainText();
+String txt(String html) => ConversorHtml.paraDocumento(html).toPlainText();
 
 void main() {
   test('quebras de linha e recuos no fonte viram espaço', () {
@@ -20,8 +20,8 @@ void main() {
   });
   test('ida e volta continua estável', () {
     const html = '<h2>Regras</h2><p>Texto <strong>negrito</strong> e <em>itálico</em> <a href="https://x.org">link</a></p><ul><li>Um</li><li>Dois</li></ul>';
-    final volta = RegulamentoHtml.deDocumento(RegulamentoHtml.paraDocumento(html))!;
-    expect(RegulamentoHtml.deDocumento(RegulamentoHtml.paraDocumento(volta)), volta);
+    final volta = ConversorHtml.deDocumento(ConversorHtml.paraDocumento(html))!;
+    expect(ConversorHtml.deDocumento(ConversorHtml.paraDocumento(volta)), volta);
     expect(volta, contains('<strong>negrito</strong> e <em>itálico</em> <a'));
   });
   test('parágrafos sem alinhamento não grudam no seguinte (HTML do Word)', () {
