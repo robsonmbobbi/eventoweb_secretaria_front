@@ -17,6 +17,8 @@ import 'package:eventoweb_secretaria_front/data/models/notificacoes/dto_notifica
 import 'package:eventoweb_secretaria_front/ui/notificacoes/mensagens/widgets/mensagens_notificacao_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/notificacoes/modelos/widgets/modelo_email_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/notificacoes/modelos/widgets/modelos_mensagem_screen.dart';
+import 'package:eventoweb_secretaria_front/ui/quartos/cadastro/widgets/cadastro_quartos_screen.dart';
+import 'package:eventoweb_secretaria_front/ui/quartos/divisao/widgets/divisao_quartos_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/login/widgets/login_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -174,6 +176,20 @@ class GenerationRouter {
                               ? null
                               : EnumTipoNotificacao.values[tipo],
                         );
+                      },
+                    ),
+                    GoRoute(
+                      path: "/evento/:idEvento/quartos",
+                      builder: (context, state) {
+                        final idEvento = int.parse(state.pathParameters["idEvento"]!);
+                        return DivisaoQuartosScreen(key: ValueKey('quartos-div-$idEvento'), idEvento: idEvento);
+                      },
+                    ),
+                    GoRoute(
+                      path: "/evento/:idEvento/quartos/cadastro",
+                      builder: (context, state) {
+                        final idEvento = int.parse(state.pathParameters["idEvento"]!);
+                        return CadastroQuartosScreen(key: ValueKey('quartos-cad-$idEvento'), idEvento: idEvento);
                       },
                     ),
                     GoRoute(
