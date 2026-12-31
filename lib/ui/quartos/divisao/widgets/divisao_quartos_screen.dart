@@ -13,6 +13,7 @@ import '../../../core/ui/app_dialog.dart';
 import '../../../core/ui/confirm_dialog.dart';
 import '../../../core/ui/empty_state.dart';
 import '../../../core/ui/formatacao.dart';
+import '../../../core/ui/imprimir_divisao_dialog.dart';
 import '../../../core/ui/message_panel_widget.dart';
 import '../../../financeiro/shared/financeiro_ui.dart';
 import '../../shared/quarto_form_dialog.dart';
@@ -106,7 +107,7 @@ class _DivisaoQuartosScreenState extends State<DivisaoQuartosScreen> {
   }
 
   Future<void> _imprimir() async {
-    final detalhar = await showDialog<bool>(context: context, builder: (_) => const ImprimirDivisaoDialog());
+    final detalhar = await showDialog<bool>(context: context, builder: (_) => const ImprimirDivisaoDialog(descricao: 'PDF com uma página por quarto'));
     if (detalhar == null || !mounted) return;
     await _vm.imprimirComando.execute(detalhar);
     if (!_informar(_vm.imprimirComando, null)) return;

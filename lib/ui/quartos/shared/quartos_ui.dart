@@ -1,27 +1,32 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../data/models/quartos/dto_quartos.dart';
 import '../../core/themes/app_colors.dart';
 import '../../core/themes/app_tokens.dart';
+import '../../core/ui/formatacao.dart';
+import '../../core/ui/pagina_com_abas.dart';
+import '../../core/ui/selo.dart';
 
 /// Áreas de quartos, cada uma com a sua rota sob /evento/:id/quartos.
-enum QuartosAba {
+enum QuartosAba implements AbaPagina {
   divisao('Divisão', 'Divisão', Icons.bed_outlined, ''),
   cadastro('Cadastro de quartos', 'Cadastro', Icons.meeting_room_outlined, '/cadastro');
 
   const QuartosAba(this.rotulo, this.rotuloCurto, this.icone, this.sufixo);
 
+  @override
   final String rotulo;
+  @override
   final String rotuloCurto;
+  @override
   final IconData icone;
   final String sufixo;
 
+  @override
   String caminho(int idEvento) => '/evento/$idEvento/quartos$sufixo';
 }
 
-/// Estrutura comum das telas de quartos: título, ações, abas e rodapé fixo (mobile).
-/// O [child] ocupa o resto da altura e cuida da própria rolagem.
+/// Estrutura comum das telas de quartos.
 class QuartosPagina extends StatelessWidget {
   const QuartosPagina({
     super.key,
@@ -36,111 +41,19 @@ class QuartosPagina extends StatelessWidget {
   final QuartosAba aba;
   final List<Widget> acoes;
   final Widget child;
-
-  /// Ação principal fixa embaixo.
   final Widget? rodape;
 
   @override
-  Widget build(BuildContext context) {
-    final bp = AppBreakpoints.ofContext(context);
-    final mobile = bp == AppBreakpoint.mobile;
-    final margem = AppBreakpoints.pageMargin(bp);
-    final cs = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-
-    Widget titulo = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Semantics(
-          header: true,
-          child: Text('Quartos', style: mobile ? text.titleLarge : text.headlineSmall),
-        ),
-        if (!mobile)
-          Text(
-            'Quem dorme no evento e em qual quarto',
-            style: text.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-          ),
-      ],
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(margem, mobile ? AppSpacing.s3 : AppSpacing.s6, margem, 0),
-          child: mobile
-              ? Row(children: [Expanded(child: titulo), ...acoes])
-              : Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  runSpacing: AppSpacing.s3,
-                  spacing: AppSpacing.s4,
-                  children: [
-                    titulo,
-                    if (acoes.isNotEmpty) Wrap(spacing: AppSpacing.s2, runSpacing: AppSpacing.s2, children: acoes),
-                  ],
-                ),
-        ),
-        const SizedBox(height: AppSpacing.s3),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: mobile ? 0 : margem - AppSpacing.s2),
-          child: Row(
-            children: [
-              for (final a in QuartosAba.values)
-                if (mobile) Expanded(child: _aba(context, a, mobile)) else _aba(context, a, mobile),
-            ],
-          ),
-        ),
-        Divider(height: 1, color: cs.outlineVariant),
-        Expanded(child: child),
-        if (rodape != null)
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: margem, vertical: AppSpacing.s3),
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerLowest,
-              border: Border(top: BorderSide(color: cs.outlineVariant)),
-            ),
-            child: SafeArea(top: false, child: rodape!),
-          ),
-      ],
-    );
-  }
-
-  Widget _aba(BuildContext context, QuartosAba a, bool mobile) {
-    final cs = Theme.of(context).colorScheme;
-    final atual = a == aba;
-    final cor = atual ? AppPalette.brand700 : cs.onSurfaceVariant;
-    return Semantics(
-      selected: atual,
-      button: true,
-      child: InkWell(
-        onTap: atual ? null : () => context.go(a.caminho(idEvento)),
-        child: Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s3),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: atual ? AppPalette.brand600 : Colors.transparent, width: 2)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            spacing: AppSpacing.s2,
-            children: [
-              if (!mobile) Icon(a.icone, size: 18, color: cor),
-              Text(
-                mobile ? a.rotuloCurto : a.rotulo,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: cor,
-                  fontWeight: atual ? FontWeight.w600 : FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => PaginaComAbas(
+    titulo: 'Quartos',
+    descricao: 'Quem dorme no evento e em qual quarto',
+    idEvento: idEvento,
+    abas: QuartosAba.values,
+    atual: aba,
+    acoes: acoes,
+    rodape: rodape,
+    child: child,
+  );
 }
 
 // ───────────────────────── Filtro ─────────────────────────
@@ -179,35 +92,6 @@ class SeletorFiltroQuartos extends StatelessWidget {
 
 // ───────────────────────── Selos e textos ─────────────────────────
 
-class _Selo extends StatelessWidget {
-  const _Selo(this.rotulo, this.estilo, [this.icone]);
-
-  final String rotulo;
-  final StatusStyle estilo;
-  final IconData? icone;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2, vertical: 3),
-    decoration: BoxDecoration(color: estilo.background, borderRadius: BorderRadius.circular(AppRadius.full)),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: AppSpacing.s1,
-      children: [
-        if (icone != null) Icon(icone, size: 14, color: estilo.foreground),
-        Flexible(
-          child: Text(
-            rotulo,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(color: estilo.foreground, letterSpacing: 0),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 class SeloSexoQuarto extends StatelessWidget {
   const SeloSexoQuarto(this.sexo, {super.key});
 
@@ -217,9 +101,9 @@ class SeloSexoQuarto extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = StatusColors.of(context);
     return switch (sexo) {
-      EnumSexoQuarto.masculino => _Selo(sexo.rotulo, c.blue, Icons.male_rounded),
-      EnumSexoQuarto.feminino => _Selo(sexo.rotulo, c.purple, Icons.female_rounded),
-      EnumSexoQuarto.misto => _Selo(sexo.rotulo, c.neutral, Icons.wc_rounded),
+      EnumSexoQuarto.masculino => Selo(sexo.rotulo, c.blue, icone: Icons.male_rounded),
+      EnumSexoQuarto.feminino => Selo(sexo.rotulo, c.purple, icone: Icons.female_rounded),
+      EnumSexoQuarto.misto => Selo(sexo.rotulo, c.neutral, icone: Icons.wc_rounded),
     };
   }
 }
@@ -229,14 +113,7 @@ class SeloFamilia extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      _Selo('Família', StatusColors.of(context).orange, Icons.family_restroom_rounded);
-}
-
-class SeloInfantil extends StatelessWidget {
-  const SeloInfantil({super.key});
-
-  @override
-  Widget build(BuildContext context) => _Selo('Infantil', StatusColors.of(context).amber);
+      Selo('Família', StatusColors.of(context).orange, icone: Icons.family_restroom_rounded);
 }
 
 /// Nome do quarto seguido dos selos de sexo e família.
@@ -258,8 +135,6 @@ class NomeQuarto extends StatelessWidget {
     ],
   );
 }
-
-String pessoas(int n) => n == 1 ? '1 pessoa' : '$n pessoas';
 
 String textoOcupacao(DTOQuarto q) =>
     q.capacidade == null ? pessoas(q.ocupacao) : '${q.ocupacao} de ${q.capacidade}';
@@ -302,11 +177,6 @@ String? textoSemLimite(Iterable<DTOQuarto> quartos) {
   };
 }
 
-String idadeECidade(DTOInscritoQuarto p) => [
-  if (p.idade != null) p.idade == 1 ? '1 ano' : '${p.idade} anos',
-  if ((p.cidade ?? '').isNotEmpty) (p.uf ?? '').isEmpty ? p.cidade! : '${p.cidade}/${p.uf}',
-].join(' · ');
-
 /// Nome, idade, cidade e responsáveis de uma pessoa.
 class DadosPessoaQuarto extends StatelessWidget {
   const DadosPessoaQuarto(this.pessoa, {super.key});
@@ -318,7 +188,7 @@ class DadosPessoaQuarto extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final app = AppColors.of(context);
     final secundario = text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
-    final detalhe = idadeECidade(pessoa);
+    final detalhe = idadeECidade(pessoa.idade, pessoa.cidade, pessoa.uf);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -350,56 +220,6 @@ class DadosPessoaQuarto extends StatelessWidget {
             ],
           ),
       ],
-    );
-  }
-}
-
-/// Opção com caixa de seleção, título e explicação, usada nos diálogos.
-class CaixaOpcao extends StatelessWidget {
-  const CaixaOpcao({super.key, required this.titulo, required this.detalhe, required this.valor, required this.onChanged});
-
-  final String titulo;
-  final String detalhe;
-  final bool valor;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Material(
-      color: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        side: BorderSide(color: cs.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: MergeSemantics(
-        child: InkWell(
-          onTap: () => onChanged(!valor),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(AppSpacing.s1, AppSpacing.s1, AppSpacing.s3, AppSpacing.s3),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Checkbox(value: valor, onChanged: (v) => onChanged(v ?? false)),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(titulo, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                        Text(detalhe, style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

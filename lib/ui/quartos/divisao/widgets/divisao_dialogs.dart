@@ -5,7 +5,10 @@ import '../../../../data/models/inscricoes/enum_sexo.dart';
 import '../../../../data/models/quartos/dto_quartos.dart';
 import '../../../core/themes/app_tokens.dart';
 import '../../../core/ui/app_dialog.dart';
+import '../../../core/ui/caixa_opcao.dart';
+import '../../../core/ui/formatacao.dart';
 import '../../../core/ui/message_panel_widget.dart';
+import '../../../core/ui/opcao_unica.dart';
 import '../../../financeiro/shared/financeiro_ui.dart';
 import '../../shared/quartos_ui.dart';
 
@@ -54,7 +57,6 @@ class _EscolherQuartoDialogState extends State<EscolherQuartoDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final p = widget.pessoa;
     final origem = widget.origem;
     final grupo = _pessoas;
@@ -111,21 +113,9 @@ class _EscolherQuartoDialogState extends State<EscolherQuartoDialog> {
           if (ordenadas.isEmpty)
             VazioFin(q.isEmpty ? 'Não há outro quarto cadastrado.' : 'Nenhum quarto encontrado.', icone: Icons.bed_outlined)
           else
-            Material(
-              color: Colors.transparent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                side: BorderSide(color: cs.outlineVariant),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  for (var i = 0; i < ordenadas.length; i++) ...[
-                    if (i > 0) Divider(height: 1, color: cs.outlineVariant),
-                    _opcao(context, ordenadas[i].$1, ordenadas[i].$2),
-                  ],
-                ],
-              ),
+            ListaOpcoes(
+              quantidade: ordenadas.length,
+              itemBuilder: (context, i) => _opcao(context, ordenadas[i].$1, ordenadas[i].$2),
             ),
         ],
       ),
@@ -146,58 +136,23 @@ class _EscolherQuartoDialogState extends State<EscolherQuartoDialog> {
   Widget _opcao(BuildContext context, DTOQuarto quarto, String? motivo) {
     final cs = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final selecionado = quarto.id == _escolhido?.id;
     final habilitado = motivo == null;
-    return Semantics(
-      inMutuallyExclusiveGroup: true,
-      checked: selecionado,
-      enabled: habilitado,
-      child: InkWell(
-        onTap: habilitado ? () => setState(() => _escolhido = quarto) : null,
-        child: Ink(
-          color: selecionado
-              ? AppPalette.brand50
-              : habilitado
-              ? null
-              : cs.surfaceContainerLow,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s3, vertical: AppSpacing.s2),
-          child: Row(
-            spacing: AppSpacing.s3,
-            children: [
-              Icon(
-                selecionado ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                size: 20,
-                color: selecionado
-                    ? AppPalette.brand600
-                    : habilitado
-                    ? cs.outline
-                    : cs.outlineVariant,
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    NomeQuarto(
-                      quarto,
-                      style: text.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
-                        color: habilitado ? null : cs.onSurfaceVariant,
-                      ),
-                    ),
-                    Text(textoOcupacao(quarto), style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-                  ],
-                ),
-              ),
-              if (habilitado)
-                TextoVagas(quarto)
-              else
-                Text(
-                  motivo,
-                  style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
-                ),
-            ],
+    return OpcaoUnica(
+      selecionada: quarto.id == _escolhido?.id,
+      onTap: habilitado ? () => setState(() => _escolhido = quarto) : null,
+      lateral: habilitado ? TextoVagas(quarto) : MotivoRecusa(motivo),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          NomeQuarto(
+            quarto,
+            style: text.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+              color: habilitado ? null : cs.onSurfaceVariant,
+            ),
           ),
-        ),
+          Text(textoOcupacao(quarto), style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+        ],
       ),
     );
   }
@@ -319,38 +274,6 @@ class _RemoverDoQuartoDialogState extends State<RemoverDoQuartoDialog> {
         label: 'Remover',
         danger: true,
         onPressed: () => Navigator.pop(context, [widget.pessoa, if (_comFamilia) ...widget.familia]),
-      ),
-    ],
-  );
-}
-
-/// Opções da impressão. Fecha com true se o PDF deve ter detalhes.
-class ImprimirDivisaoDialog extends StatefulWidget {
-  const ImprimirDivisaoDialog({super.key});
-
-  @override
-  State<ImprimirDivisaoDialog> createState() => _ImprimirDivisaoDialogState();
-}
-
-class _ImprimirDivisaoDialogState extends State<ImprimirDivisaoDialog> {
-  bool _detalhar = false;
-
-  @override
-  Widget build(BuildContext context) => AppDialog(
-    title: 'Imprimir divisão',
-    subtitle: const Text('PDF com uma página por quarto'),
-    body: CaixaOpcao(
-      titulo: 'Incluir detalhes',
-      detalhe: 'Número da inscrição, cidade e UF ao lado de cada nome.',
-      valor: _detalhar,
-      onChanged: (v) => setState(() => _detalhar = v),
-    ),
-    actions: [
-      OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-      LoadingButton(
-        label: 'Gerar PDF',
-        icon: Icons.picture_as_pdf_outlined,
-        onPressed: () => Navigator.pop(context, _detalhar),
       ),
     ],
   );

@@ -45,25 +45,30 @@ Future<bool> confirmar(
                   child: mensagem,
                 ),
                 const SizedBox(height: AppSpacing.s6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  spacing: AppSpacing.s2,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(false),
-                      style: TextButton.styleFrom(foregroundColor: cs.onSurface),
-                      child: Text(cancelarLabel),
-                    ),
-                    FilledButton.icon(
-                      autofocus: true,
-                      onPressed: () => Navigator.of(context).pop(true),
-                      style: perigo
-                          ? FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError)
-                          : null,
-                      icon: confirmarIcon == null ? null : Icon(confirmarIcon, size: 18),
-                      label: Text(confirmarLabel),
-                    ),
-                  ],
+                SizedBox(
+                  width: double.infinity,
+                  // Quebra a linha se os rótulos não couberem lado a lado.
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: AppSpacing.s2,
+                    runSpacing: AppSpacing.s2,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(false),
+                        style: TextButton.styleFrom(foregroundColor: cs.onSurface),
+                        child: Text(cancelarLabel),
+                      ),
+                      FilledButton.icon(
+                        autofocus: true,
+                        onPressed: () => Navigator.of(context).pop(true),
+                        style: perigo
+                            ? FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError)
+                            : null,
+                        icon: confirmarIcon == null ? null : Icon(confirmarIcon, size: 18),
+                        label: Text(confirmarLabel),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

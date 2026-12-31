@@ -17,6 +17,8 @@ import 'package:eventoweb_secretaria_front/data/models/notificacoes/dto_notifica
 import 'package:eventoweb_secretaria_front/ui/notificacoes/mensagens/widgets/mensagens_notificacao_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/notificacoes/modelos/widgets/modelo_email_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/notificacoes/modelos/widgets/modelos_mensagem_screen.dart';
+import 'package:eventoweb_secretaria_front/ui/atividades/cadastro/widgets/cadastro_atividades_screen.dart';
+import 'package:eventoweb_secretaria_front/ui/atividades/divisao/widgets/divisao_atividades_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/quartos/cadastro/widgets/cadastro_quartos_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/quartos/divisao/widgets/divisao_quartos_screen.dart';
 import 'package:eventoweb_secretaria_front/ui/login/widgets/login_screen.dart';
@@ -190,6 +192,24 @@ class GenerationRouter {
                       builder: (context, state) {
                         final idEvento = int.parse(state.pathParameters["idEvento"]!);
                         return CadastroQuartosScreen(key: ValueKey('quartos-cad-$idEvento'), idEvento: idEvento);
+                      },
+                    ),
+                    GoRoute(
+                      path: "/evento/:idEvento/atividades",
+                      builder: (context, state) {
+                        final idEvento = int.parse(state.pathParameters["idEvento"]!);
+                        return DivisaoAtividadesScreen(
+                          key: ValueKey('atividades-div-$idEvento'),
+                          idEvento: idEvento,
+                          idAtividade: int.tryParse(state.uri.queryParameters["atividade"] ?? ""),
+                        );
+                      },
+                    ),
+                    GoRoute(
+                      path: "/evento/:idEvento/atividades/cadastro",
+                      builder: (context, state) {
+                        final idEvento = int.parse(state.pathParameters["idEvento"]!);
+                        return CadastroAtividadesScreen(key: ValueKey('atividades-cad-$idEvento'), idEvento: idEvento);
                       },
                     ),
                     GoRoute(

@@ -262,3 +262,13 @@ void mostrarErro(BuildContext context, String mensagem) {
       ),
     );
 }
+
+String pessoas(int n) => n == 1 ? '1 pessoa' : '$n pessoas';
+
+String anos(int n) => n == 1 ? '1 ano' : '$n anos';
+
+/// "15 anos · Lavras/MG", só com o que foi informado.
+String idadeECidade(int? idade, String? cidade, String? uf) => [
+  if (idade != null) anos(idade),
+  if ((cidade ?? '').isNotEmpty) (uf ?? '').isEmpty ? cidade! : '$cidade/$uf',
+].join(' · ');

@@ -9,6 +9,7 @@ import 'package:eventoweb_secretaria_front/data/repositories/inscricoes/precos_i
 import 'package:eventoweb_secretaria_front/data/repositories/notificacoes/mensagens_notificacao_ws.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/notificacoes/modelos_mensagem_ws.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/pedidos/pedidos_ws.dart';
+import 'package:eventoweb_secretaria_front/data/repositories/atividades/atividades_ws.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/quartos/quartos_ws.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/registros_integracao/registros_integracao_ws.dart';
 import 'package:eventoweb_secretaria_front/data/repositories/security/auth_repository.dart';
@@ -60,6 +61,7 @@ void main() async {
         Provider(create: (context) => ModelosMensagemWS(context.read(), context.read())),
         Provider(create: (context) => MensagensNotificacaoWS(context.read(), context.read())),
         Provider(create: (context) => QuartosWS(context.read(), context.read())),
+        Provider(create: (context) => AtividadesWS(context.read(), context.read())),
         ChangeNotifierProvider(
           create: (context) => AuthController(context.read(), context.read()),
         ),

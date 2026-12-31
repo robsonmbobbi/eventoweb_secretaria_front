@@ -63,6 +63,13 @@ class EventHomeScreen extends StatelessWidget {
         onTap: id == null ? null : () => context.go('/evento/$id/quartos'),
       ),
       ShortcutTile(
+        icon: Icons.groups_outlined,
+        label: 'Atividades',
+        description: 'Salas, oficinas e divisão das pessoas',
+        compact: mobile,
+        onTap: id == null ? null : () => context.go('/evento/$id/atividades'),
+      ),
+      ShortcutTile(
         icon: Icons.mark_email_unread_outlined,
         label: 'Notificações',
         description: 'Modelos de e-mail e WhatsApp e mensagens enviadas',
